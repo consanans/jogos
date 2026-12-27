@@ -131,7 +131,7 @@ class Ceu {
     this.sol = new THREE.Vector3(-0.6, 0.4, -0.7).normalize();
     this.uni = {
       uSol: { value: this.sol }, uRay: { value: this.P.ray }, uTurb: { value: this.P.turb }, uMie: { value: this.P.mie }, uG: { value: this.P.g },
-      uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix4() }, uTempo: { value: 0 }, uCobre: { value: 0.52 }, uNoite: { value: 0 },
+      uInvProj: { value: new THREE.Matrix4() }, uCamRot: { value: new THREE.Matrix4() }, uTempo: { value: 0 }, uCobre: { value: 0.44 }, uNoite: { value: 0 },
       uPassos: { value: 16 }, uCorSol: { value: new THREE.Color() }, uAmbA: { value: new THREE.Color() }, uAmbB: { value: new THREE.Color() },
     };
     this.mat = new THREE.ShaderMaterial({ vertexShader: CEU_VERT, fragmentShader: CEU_FRAG, uniforms: this.uni, depthTest: false, depthWrite: false });

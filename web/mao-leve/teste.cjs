@@ -1,168 +1,215 @@
-// Teste do Mão Leve no Playwright: abre o jogo (WebGL por software), joga com o robô e confere as regras.
-// Uso: NODE_PATH=<pasta com playwright e three> node teste.cjs [pasta-das-fotos]
+// Teste do Mão Leve (a cidade): abre no Chrome daqui (3D por software), joga com um robô e confere.
+// Uso: NODE_PATH=<onde tem playwright e three@0.170.0> node teste.cjs [pasta-das-fotos]
 // O three.js é servido do disco (o mesmo 0.170.0 do jsdelivr) e a rede de fora fica bloqueada.
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 const HTML = path.join(__dirname, 'mao-leve.html');
 const THREE = path.join(path.dirname(require.resolve('three')), 'three.module.min.js');
-const FOTOS = process.argv[2] || path.join(__dirname, 'screenshots');
-fs.mkdirSync(FOTOS, { recursive: true });
-let ok = 0, falhou = 0;
-const confere = (c, txt) => { if (c) { ok++; console.log('ok: ' + txt); } else { falhou++; console.log('FALHOU: ' + txt); } };
+const FOTOS = process.argv[2] || null;
+const ok = [], ruim = [];
+const conf = (tela, c, t) => { (c ? ok : ruim).push(tela + ': ' + t); console.log((c ? 'ok' : 'FALHOU') + ` [${tela}] ${t}`); };
 
-async function abre(vp, toque) {
-  const b = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
-  const ctx = await b.newContext({ viewport: vp, deviceScaleFactor: 1, hasTouch: !!toque, isMobile: !!toque });
-  const p = await ctx.newPage(), erros = [];
-  p.on('pageerror', e => erros.push(e.message));
-  p.on('console', m => { if (m.type() === 'error' && !m.text().includes('ERR_FAILED')) erros.push(m.text()); });
+async function abre(tela) {
+  const b = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
+  const cel = tela === 'cel';
+  const ctx = await b.newContext({ viewport: cel ? { width: 844, height: 390 } : { width: 1366, height: 768 }, deviceScaleFactor: 1, hasTouch: cel, isMobile: cel, userAgent: cel ? 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36' : undefined });
+  const p = await ctx.newPage();
+  const erros = [];
+  p.on('pageerror', e => erros.push('pageerror: ' + e.message));
+  p.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) erros.push('console: ' + m.text()); });
   await p.route('**/*', r => {
     const u = r.request().url();
     if (u.startsWith('http://jogo.local/')) return r.fulfill({ body: fs.readFileSync(HTML), contentType: 'text/html' });
     if (u.includes('three.module.min.js')) return r.fulfill({ body: fs.readFileSync(THREE), contentType: 'application/javascript' });
     return r.abort();
   });
-  await p.goto('http://jogo.local/');
-  await p.waitForFunction(() => window.__mao && (window.__mao.pronto || window.__mao.erro), null, { timeout: 180000 });
-  await p.evaluate(() => window.__mao.fixa(3));
+  await p.goto('http://jogo.local/', { waitUntil: 'load' });
+  await p.waitForFunction(() => window.__mao && (window.__mao.pronto || window.__mao.erro), null, { timeout: 300000 });
   return { b, p, erros };
 }
-const foto = (p, nome) => p.screenshot({ path: path.join(FOTOS, nome + '.png') });
+const foto = async (p, n) => { if (FOTOS) { fs.mkdirSync(FOTOS, { recursive: true }); await p.screenshot({ path: path.join(FOTOS, n + '.png') }); } };
 
-(async () => {
-  for (const [nome, vp, toque] of [['cel', { width: 390, height: 844 }, true], ['pc', { width: 1366, height: 768 }, false]]) {
-    console.log(`--- ${nome} ---`);
-    const { b, p, erros } = await abre(vp, toque);
-    confere(!(await p.evaluate(() => window.__mao.erro)), `${nome}: o parque abriu`);
-    confere(await p.isVisible('#inicio'), `${nome}: o cartaz da entrada aparece`);
-    confere((await p.textContent('#i-dia')).includes('Dom Prego quer'), `${nome}: o cartaz diz a tarde de hoje e o pedido do Dom Prego`);
-    const x0 = await p.evaluate(() => window.__mao.S.m.x);
-    await p.waitForTimeout(2500);
-    const x1 = await p.evaluate(() => window.__mao.S.m.x);
-    confere(Math.abs(x1 - x0) > 1, `${nome}: o robô joga sozinho atrás do cartaz (andou ${(x1 - x0).toFixed(1)} m)`);
-    await foto(p, `${nome}-1-inicio`);
-
-    // começa: o macaco sentado no galho do oco, o placar no alto
-    await p.click('#b-jogar');
-    await p.waitForTimeout(400);
-    confere(await p.evaluate(() => window.__mao.modo === 'jogo' && window.__mao.S.m.estado === 'sentado'), `${nome}: começa com o macaco sentado no galho do oco`);
-    confere(await p.isVisible('#hud') && (await p.textContent('#h-hora')) === '16:00', `${nome}: o placar mostra 16:00`);
-
-    // o dedo: segurar agarra o cipó, soltar voa
-    const toqueEm = toque ? async (dur) => { await p.touchscreen.tap(vp.width / 2, vp.height * 0.6); } : null;
-    await p.mouse.move(vp.width / 2, vp.height * 0.6); await p.mouse.down();
-    await p.waitForTimeout(500);
-    confere(await p.evaluate(() => window.__mao.S.m.estado === 'pendurado'), `${nome}: segurar agarra o cipó`);
-    await p.mouse.up(); await p.waitForTimeout(150);
-    confere(await p.evaluate(() => window.__mao.S.m.estado !== 'pendurado'), `${nome}: soltar larga o cipó`);
-    await foto(p, `${nome}-2-comeco`);
-
-    // o robô atravessa o parque (sem rede pra atrapalhar a conta)
-    const anda = await p.evaluate(() => { const M = window.__mao; M.alerta(0); const a = M.S.m.x; let maxSeq = 0, chao = 0; for (let i = 0; i < 40; i++) { M.joga(0.5); M.alerta(0); maxSeq = Math.max(maxSeq, M.S.m.seq); if (M.S.m.chao) chao++; } return { de: a, ate: M.S.m.x, maxSeq, chao, roubos: Object.values(M.S.roubos).reduce((s, v) => s + v, 0) }; });
-    confere(Math.abs(anda.ate - anda.de) > 25, `${nome}: em 20 s o robô atravessa ${Math.abs(anda.ate - anda.de).toFixed(0)} m pelos cipós`);
-    confere(anda.maxSeq >= 4, `${nome}: emenda cipó em cipó (${anda.maxSeq} seguidos)`);
-
-    // roubar: uma pessoa parada, o macaco passando na mão dela
-    const roubo = await p.evaluate(async () => {
-      const M = window.__mao; M.limpa();
-      const ok = M.pessoa('nene', 100);
-      M.quadro(); M.passo(0.05); M.quadro();
-      const v = M.S.vis[M.S.vis.length - 1];
-      M.poe(v.ix - 1.5, v.iy, 8, 0); M.segura(false);
-      for (let i = 0; i < 40; i++) { M.passo(1 / 120); }
-      return { ok, carga: M.S.m.carga.map(c => c.k), estado: v.estado, alerta: M.S.alerta, peso: M.S.m.peso };
-    });
-    confere(roubo.carga.includes('pastel'), `${nome}: passar raspando na mão do Seu Nenê pega o pastel`);
-    confere(roubo.estado === 'bravo', `${nome}: o Seu Nenê fica bravo`);
-    confere(roubo.alerta >= 0.9, `${nome}: o Seu Juca fica de olho (alerta ${roubo.alerta.toFixed(2)})`);
-    await p.waitForTimeout(300);
-    confere(await p.evaluate(() => [...document.querySelectorAll('.balao')].some(b => /pastel|mãe|sossegado/i.test(b.textContent))), `${nome}: aparece o balão dele reclamando`);
-    confere((await p.textContent('#h-carga')).includes('pastel'), `${nome}: o placar mostra o pastel nas costas`);
-    await foto(p, `${nome}-3-roubo`);
-
-    // pesado demais: não pega mais
-    const pesado = await p.evaluate(() => {
-      const M = window.__mao; M.S.m.peso = 8; M.pessoa('valdir', 110); M.quadro(); M.passo(0.05); M.quadro();
-      const v = M.S.vis[M.S.vis.length - 1]; const antes = M.S.m.carga.length;
-      M.poe(v.ix - 1.2, v.iy, 8, 0); for (let i = 0; i < 40; i++) M.passo(1 / 120);
-      const r = { antes, depois: M.S.m.carga.length, toast: document.querySelector('#toast').textContent }; M.S.m.peso = 1; return r;
-    });
-    confere(pesado.depois === pesado.antes && /pesado/.test(pesado.toast), `${nome}: com o peso no máximo, não pega e avisa que tá pesado`);
-
-    // o oco: chegou perto do buraco, guarda tudo
-    const oco = await p.evaluate(() => {
-      const M = window.__mao; M.poe(150, 5.4, 0, 0); M.passo(1 / 120);
-      for (let i = 0; i < 120; i++) M.passo(1 / 120);
-      return { total: M.S.total, carga: M.S.m.carga.length, oco: M.S.oco.map(o => o.k) };
-    });
-    confere(oco.total === 9 && oco.carga === 0 && oco.oco.includes('pastel'), `${nome}: no oco o pastel vira R$ 9 guardados`);
-    await p.waitForTimeout(200);
-    confere((await p.textContent('#h-oco')) === 'R$ 9', `${nome}: o placar do oco mostra R$ 9`);
-
-    // a rede do Seu Juca: macaco baixo perto dele, alerta alto
-    const rede = await p.evaluate(() => {
-      const M = window.__mao, S = M.S; M.limpa(); S.total = 9; M.pessoa('tonhao', S.g.x + 2); M.quadro(); M.passo(0.05); M.quadro();
-      const v = S.vis[S.vis.length - 1]; M.poe(v.ix - 1, v.iy, 6, 0); for (let i = 0; i < 30; i++) M.passo(1 / 120);
-      const levava = S.m.carga.length;
-      M.alerta(3); S.g.cd = 0;
-      const fx = S.g.x + 1.6;
-      for (let i = 0; i < 400 && S.fatos.presos === 0; i++) { S.m.x = fx; S.m.y = 1.2; S.m.vx = 0; S.m.vy = 0; S.m.estado = 'voando'; S.m.chao = false; M.passo(1 / 120); }
-      return { presos: S.fatos.presos, levava, carga: S.m.carga.length, perdido: S.perdido, estado: S.m.estado };
-    });
-    confere(rede.levava === 1, `${nome}: pegou a coxinha do Tonhão antes da rede`);
-    confere(rede.presos === 1 && rede.estado === 'preso', `${nome}: o Seu Juca joga a rede e pega o macaco`);
-    confere(rede.carga === 0 && rede.perdido === 7, `${nome}: perde o que tava nas costas (R$ 7)`);
-    await foto(p, `${nome}-4-rede`);
-    const solto = await p.evaluate(() => { const M = window.__mao; M.passo(2.6); return { estado: M.S.m.estado, inv: M.S.m.inv > 0, perto: Math.abs(M.S.m.x - 150) < 6 }; });
-    confere(solto.estado === 'sentado' && solto.inv && solto.perto, `${nome}: depois da rede volta pro galho do oco, piscando`);
-
-    // o lago: cair na água perde a carga
-    const lago = await p.evaluate(() => { const M = window.__mao, S = M.S; M.limpa(); S.total = 9; S.oco = [{ k: 'pastel', valor: 9 }]; M.pessoa('gabi', 16); M.quadro(); M.passo(0.05); M.quadro(); const v = S.vis[S.vis.length - 1]; M.poe(v.ix - 1, v.iy, 3, 0); for (let i = 0; i < 30; i++) M.passo(1 / 120); const tinha = S.m.carga.length; M.poe(9, 2, -2, 0); for (let i = 0; i < 200; i++) M.passo(1 / 120); return { tinha, carga: S.m.carga.length, tchibum: S.fatos.tchibuns, x: S.m.x }; });
-    confere(lago.tinha === 1 && lago.carga === 0 && lago.tchibum === 1 && lago.x > 12, `${nome}: caiu no lago, perde a pipoca e sai na beira`);
-
-    // o pastel do quiosque
-    const qui = await p.evaluate(() => { const M = window.__mao, S = M.S, ps = M.pastel(); M.limpa(); S.total = 9; S.oco = [{ k: 'pastel', valor: 9 }]; M.poe(ps[1][0] - 1, ps[1][1], 6, 0); for (let i = 0; i < 40; i++) M.passo(1 / 120); return { carga: S.m.carga.map(c => c.k), vivo: M.pastel()[1][2] }; });
-    confere(qui.carga.includes('pastel') && !qui.vivo, `${nome}: dá pra roubar pastel do balcão da Dona Kimie`);
-
-    // a silhueta rosa só aparece quando tem coisa na frente do macaco
-    const rosa = await p.evaluate(async () => {
-      const M = window.__mao; M.limpa(); M.hora(0.3); M.poe(60, 3.0, 0, 0); M.S.m.anc = null;
-      const tira = () => { M.quadro(); const c = document.querySelector('#c'), g = c.getContext('webgl2'); const w = g.drawingBufferWidth, h = g.drawingBufferHeight; const px = new Uint8Array(w * h * 4); g.readPixels(0, 0, w, h, g.RGBA, g.UNSIGNED_BYTE, px); return px; };
-      M.encaixa(); tira(); tira();
-      M.semXray = true; tira(); tira(); const a3 = tira(); tira(); M.semXray = false; const b = tira();
-      let n = 0; for (let i = 0; i < a3.length; i += 4) if (b[i] - a3[i] > 50 && a3[i + 1] - b[i + 1] > -10 && b[i + 2] - a3[i + 2] > 15) n++;
-      return n;
-    });
-    confere(rosa < 40, `${nome}: o macaco no ar livre não fica em silhueta rosa (${rosa} pixels rosa)`);
-    // a tarde cai: pôr do sol, anoitecer, o sino de 17:45 e o fim às 18:00
-    await p.evaluate(() => { const M = window.__mao; M.limpa(); M.S.total = 9; M.S.oco = [{ k: 'pastel', valor: 9 }]; M.hora(0.72); M.poe(120, 6, 6, 0); });
-    await p.waitForTimeout(1500); await foto(p, `${nome}-5-poente`);
-    await p.evaluate(() => { window.__mao.hora(0.95); window.__mao.poe(150, 7, 4, 0); });
-    await p.waitForTimeout(1500); await foto(p, `${nome}-6-anoitecer`);
-    confere((await p.textContent('#h-hora')).startsWith('17:5'), `${nome}: o relógio chega perto das 18h`);
-    const ceu = await p.evaluate(() => window.__mao.S && window.__mao.S.t > 0);
-    confere(ceu, `${nome}: o tempo da tarde anda`);
-    await p.evaluate(() => { window.__mao.hora(0.999); });
-    await p.waitForFunction(() => window.__mao.modo === 'fim', null, { timeout: 15000 }).catch(() => {});
-    confere(await p.evaluate(() => window.__mao.modo === 'fim'), `${nome}: às 18h o parque fecha e vem a tela do fim`);
-    await p.waitForTimeout(300);
-    confere((await p.textContent('#f-total')) === 'R$ 9', `${nome}: o fim conta só o que tá no oco (R$ 9)`);
-    const ficha = await p.evaluate(() => window.__mao.ficha());
-    confere(ficha && ficha.startsWith('data:image/jpeg') && ficha.length > 60000, `${nome}: sai a ficha de procurado (${Math.round(ficha.length / 1024)} KB)`);
-    fs.writeFileSync(path.join(FOTOS, `${nome}-ficha.jpg`), Buffer.from(ficha.split(',')[1], 'base64'));
-    await foto(p, `${nome}-7-fim`);
-    const larg = await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
-    confere(larg, `${nome}: nada estoura a largura da tela`);
-    await p.click('#b-denovo'); await p.waitForTimeout(300);
-    confere(await p.evaluate(() => window.__mao.modo === 'jogo' && window.__mao.S.total === 0 && window.__mao.S.t < 1), `${nome}: jogar de novo zera a tarde`);
-    // pausa
-    await p.click('#b-pausa'); await p.waitForTimeout(200);
-    confere(await p.isVisible('#pausa'), `${nome}: a pausa abre`);
-    await p.click('#b-volta'); await p.waitForTimeout(200);
-    confere(await p.evaluate(() => window.__mao.modo === 'jogo'), `${nome}: continuar volta pro jogo`);
-    confere(erros.length === 0, `${nome}: sem erro de JavaScript` + (erros.length ? ' (' + erros.slice(0, 3).join(' | ') + ')' : ''));
-    await b.close();
+async function roda(tela) {
+  const { b, p, erros } = await abre(tela);
+  const M = (f, a) => p.evaluate(f, a);
+  conf(tela, !(await M(() => window.__mao.erro)), 'a cidade abre');
+  await M(() => { localStorage.clear(); window.__mao.fixa(0); });
+  conf(tela, await p.isVisible('#inicio') && await p.isVisible('#b-jogar'), 'a tela de entrada aparece');
+  const como = await p.textContent('#i-como');
+  conf(tela, tela === 'cel' ? /Polegar/.test(como) : /WASD/.test(como), 'as instruções são do aparelho certo');
+  await foto(p, tela + '-0-inicio');
+  // os ajustes da visão: começa de cima, troca a câmera, muda a distância e guarda
+  await p.click('#b-aj1');
+  conf(tela, await p.isVisible('#ajustes'), 'abre os ajustes da visão');
+  conf(tela, (await p.getAttribute('#a-cam [data-v="3"]', 'aria-pressed')) === 'true', 'a câmera começa de cima');
+  await p.click('#a-cam [data-v="2"]');
+  conf(tela, await M(() => JSON.parse(localStorage.getItem('maoleve-ajustes2') || '{}').cam === 2), 'trocar a câmera guarda no aparelho');
+  conf(tela, await p.isHidden('#a-dist-l'), 'a distância só aparece na câmera de cima');
+  await p.click('#a-cam [data-v="3"]');
+  await p.fill('#a-dist', '12');
+  conf(tela, (await p.textContent('#a-dist-v')) === '12 m', 'a distância da câmera muda');
+  await p.click('#a-blur [data-v="2"]');
+  await p.click('#b-aj-ok');
+  conf(tela, await p.isVisible('#inicio'), 'pronto volta pra entrada');
+  await M(() => { window.__mao.aj('dist', 9); });
+  // começa o dia
+  await p.click('#b-jogar');
+  await M(() => window.__mao.passo(0.4));
+  conf(tela, await M(() => window.__mao.modo === 'jogo' && window.__mao.lugar() === 'arthur'), 'começa no Parque Arthur Thomas');
+  conf(tela, (await p.textContent('#h-hora')) === '16:00', 'o placar mostra 16:00');
+  conf(tela, tela === 'cel' ? await p.isVisible('#toque') && await p.isVisible('#t-cipo') : await p.isHidden('#toque'), tela === 'cel' ? 'o controle de toque aparece' : 'sem controle de toque no computador');
+  const cam = await M(() => { const m = window.__mao, P = m.S.p.p; m.quadro(); const c = window.__maoCam(); return { dy: c.y - P.y, dh: Math.hypot(c.x - P.x, c.z - P.z) }; });
+  conf(tela, cam.dy > 3 && cam.dh > 3, `a câmera fica de cima e de trás (${cam.dy.toFixed(1)} m acima, ${cam.dh.toFixed(1)} m atrás)`);
+  await M(() => { for (let i = 0; i < 4; i++) window.__mao.quadro(); });
+  await foto(p, tela + '-1-comeco');
+  // andar, pular, correr
+  const anda = await M(() => { const m = window.__mao, S = m.S, a = S.p.p.clone(); m.entrada({ fz: 1, corre: true }); m.passo(1.5); m.entrada({ fz: 0 }); m.passo(0.4); return a.distanceTo(S.p.p); });
+  conf(tela, anda > 8, `corre ${anda.toFixed(1)} m em 1,5 s`);
+  const pulo = await M(() => { const m = window.__mao, S = m.S, y0 = S.p.p.y; m.pula(); let mx = 0; for (let i = 0; i < 70; i++) { m.passo(1 / 60); mx = Math.max(mx, S.p.p.y - y0); } return mx; });
+  conf(tela, pulo > 0.9 && pulo < 1.6, `pula ${pulo.toFixed(2)} m`);
+  // escalar um prédio do Centro até o teto
+  const sobe = await M(() => {
+    const m = window.__mao, S = m.S;
+    const o = window.__fis.caixas.find(o => o.tipo === 'predio' && o.y1 > 15 && o.y1 < 40 && Math.abs((o.x0 + o.x1) / 2 + 100) < 80 && Math.abs((o.z0 + o.z1) / 2 + 110) < 60);
+    m.poe((o.x0 + o.x1) / 2, 0.5, o.z1 + 1.2, 0, -0.6); m.passo(0.3);
+    m.entrada({ fz: 1, corre: true });
+    let escalou = false; for (let i = 0; i < 600; i++) { m.passo(1 / 60); if (S.p.estado === 'escala') escalou = true; if (S.p.estado === 'chao' && S.p.p.y > o.y1 - 0.2) break; }
+    m.entrada({ fz: 0 }); m.passo(0.3);
+    return { escalou, y: S.p.p.y, topo: o.y1, est: S.p.estado };
+  });
+  conf(tela, sobe.escalou, 'encostar na parede andando faz o macaco subir');
+  conf(tela, sobe.y > sobe.topo - 0.3 && sobe.est === 'chao', `chega no teto e anda lá em cima (${sobe.y.toFixed(1)} m)`);
+  await M(() => { for (let i = 0; i < 4; i++) window.__mao.quadro(); });
+  await foto(p, tela + '-2-teto');
+  // o cipó com a mira automática da câmera de cima: um robô vai de cipó em cipó pela rua
+  const cipo = await M(() => {
+    const m = window.__mao, S = m.S;
+    m.poe(-180 + 6.6, 0.3, -20, 0, -0.6); m.passo(0.4);
+    const ini = S.p.p.clone(); let agarros = 0, noChao = 0, segura = 0;
+    m.entrada({ fz: 1, corre: true });
+    for (let i = 0; i < 60 * 12; i++) {
+      if (S.p.estado !== 'cipo') { if (m.alvo && S.p.v.y <= 1 && !S.p.chao) m.entrada({ cipo: true }); else if (S.p.chao) { m.pula(); m.entrada({ cipo: false }); } }
+      else { segura += 1 / 60; if (segura > 1.0 && S.p.v.y > 0) { m.entrada({ cipo: false }); segura = 0; } }
+      const e0 = S.p.estado; m.passo(1 / 60); if (e0 !== 'cipo' && S.p.estado === 'cipo') agarros++;
+      if (S.p.chao) noChao++;
+    }
+    m.entrada({ fz: 0, cipo: false });
+    return { dist: Math.hypot(S.p.p.x - ini.x, S.p.p.z - ini.z), agarros, chao: noChao / 720 };
+  });
+  conf(tela, cipo.agarros >= 4, `o robô agarra ${cipo.agarros} cipós seguidos`);
+  conf(tela, cipo.dist > 60, `e anda ${cipo.dist.toFixed(0)} m pela cidade em 12 s`);
+  const anel = await M(() => { const m = window.__mao; m.poe(-180 + 6.6, 0.3, -60, 0, -0.6); m.passo(0.5); m.quadro(); return !!m.alvo && document.querySelector('#alvo').classList.contains('on'); });
+  conf(tela, anel, 'o anel amarelo mostra onde o cipó vai agarrar');
+  await foto(p, tela + '-3-mira');
+  // o Igapó molha
+  const agua = await M(() => { const m = window.__mao, S = m.S, n = S.fatos.tchibuns; m.poe(60, 0.3, 225, 0, -0.6); m.passo(1.2); return S.fatos.tchibuns - n; });
+  conf(tela, agua === 1, 'cair no Lago Igapó dá tchibum e volta pra beira');
+  // roubar e guardar
+  const rob = await M(() => {
+    const m = window.__mao, S = m.S;
+    m.poe(-150, 0.3, -146, -Math.PI / 2, -0.6); m.passo(0.3); m.pessoa('nene', -148.3, -146); m.quadro();
+    m.entrada({ fz: 1, corre: false }); for (let i = 0; i < 90 && !S.p.carga.length; i++) { m.passo(1 / 60); m.quadro(); } m.entrada({ fz: 0 });
+    return { carga: S.p.carga.map(c => c.k), alerta: S.alerta };
+  });
+  conf(tela, rob.carga.includes('pastel'), 'chega perto do Seu Nenê e pega o pastel');
+  conf(tela, rob.alerta > 0.5, 'roubar deixa a guarda em alerta');
+  await M(() => { window.__mao.quadro(); });
+  conf(tela, /pastel/.test(await p.textContent('#h-carga')), 'o placar mostra o pastel nas costas');
+  const oco = await M(() => { const m = window.__mao, S = m.S; m.alerta(0); m.poe(410, 1.8, 371.8, Math.PI, -0.6); m.passo(0.4); return [S.total, S.p.carga.length]; });
+  conf(tela, oco[0] === 9 && oco[1] === 0, 'encostar no oco guarda R$ 9');
+  // a guarda: com alerta, aparece; parado na rua, joga a rede e leva o que tava nas costas
+  const gua = await M(() => {
+    const m = window.__mao, S = m.S;
+    m.poe(-100, 0.3, -146, 0, -0.6); m.passo(0.3);
+    let t = 0; for (; t < 1800 && S.p.preso <= 0; t++) { m.alerta(3.5); m.passo(1 / 60); }
+    return { preso: S.p.preso > 0, guardas: m.guardas().length };
+  });
+  conf(tela, gua.guardas > 0, 'com alerta alto, a guarda aparece');
+  conf(tela, gua.preso, 'parado na rua, a guarda alcança e joga a rede');
+  await M(() => { window.__mao.passo(4); window.__mao.alerta(0); window.__mao.passo(3); });
+  // as missões: cada uma monta e dá pra terminar
+  const ms = await M(() => {
+    const m = window.__mao, S = m.S, out = {}, V = (p, x) => { m.poe(p.x, p.y - 0.3, p.z, 0, -0.6); S.p.inv = 9; m.passo(x || 0.05); };
+    for (const id of m.missoes()) {
+      m.alerta(0); S.p.preso = 0;
+      if (id === 'pedido') { out[id] = 'dia'; continue; }
+      m.missao(id); const M2 = S.missao; if (!M2) { out[id] = 'não montou'; continue; }
+      if (M2.d.tipo === 'argolas') for (const q of M2.pts.slice()) V(q);
+      else if (M2.d.tipo === 'alto') { if (M2.d.anc) { const t = M2.alvos[0].p; V({ x: t.x, y: t.y + 1.5, z: t.z }); } else V(M2.alvos[0].p); }
+      else if (M2.d.tipo === 'coleta') for (const q of M2.pts.slice()) V(q);
+      else if (M2.d.tipo === 'entrega') V(M2.dest.p);
+      else if (M2.d.tipo === 'rush') { for (let i = 0; i < 3; i++) { const x = -120 + i * 30; m.poe(x - 1.7, 0.3, -146, -Math.PI / 2, -0.6); m.pessoa(['nene', 'cida', 'gabi'][i], x, -146); m.quadro(); m.entrada({ fz: 1 }); for (let k = 0; k < 90 && S.missao && S.missao.conta <= i; k++) { m.passo(1 / 60); m.quadro(); } m.entrada({ fz: 0 }); } }
+      else if (M2.d.tipo === 'roubo1') { const v = M2.pessoa; for (let k = 0; k < 120 && M2.fase === 0; k++) { m.quadro(); m.poe(v.ix - 0.3, v.iy - 0.32, v.iz, 0, -0.6); m.passo(1 / 60); } const q = m.quem()[M2.d.quem]; m.poe(q[0] + 1, q[1] + 0.3, q[2], 0, -0.6); m.passo(0.3); }
+      out[id] = S.missao ? 'não terminou (' + S.missao.d.tipo + ')' : (m.feitas()[id] ? 'ok' : 'falhou');
+      if (S.missao) m.missao(null);
+    }
+    return out;
+  });
+  console.log('   ', JSON.stringify(ms));
+  const feitas = Object.values(ms).filter(v => v === 'ok').length;
+  conf(tela, feitas === 14, `as 14 missões com tempo terminam (${feitas})`);
+  conf(tela, await M(() => Object.keys(window.__mao.feitas()).length >= 14), 'as missões feitas ficam guardadas no aparelho');
+  const band = await M(() => window.__maoBandeiras());
+  conf(tela, band >= 3, `as bandeiras do bando ficam fincadas nos lugares altos (${band})`);
+  // o pedido do dia: pega o item de alguém e guarda no oco
+  const ped = await M(() => {
+    const m = window.__mao, S = m.S, k = S.pedido, tp = Object.keys(window.__maoTipos).find(t => window.__maoTipos[t].item === k);
+    m.poe(-150, 0.3, -146, -Math.PI / 2, -0.6); m.passo(0.2); m.pessoa(tp, -148.3, -146); m.quadro();
+    m.entrada({ fz: 1 }); for (let i = 0; i < 90 && !S.p.carga.length; i++) { m.passo(1 / 60); m.quadro(); } m.entrada({ fz: 0 });
+    m.alerta(0); m.poe(410, 1.8, 371.8, Math.PI, -0.6); m.passo(0.4);
+    return S.pedidoFeito;
+  });
+  conf(tela, ped, 'o pedido do Dom Prego conta quando o item chega no oco');
+  // conversar com o bando
+  await M(() => { const m = window.__mao, q = m.quem()['Tiquinho']; m.poe(q[0] + 1.2, q[1] + 0.3, q[2], 0, -0.6); m.passo(0.3); m.quadro(); });
+  if (tela === 'cel') { conf(tela, await p.isVisible('#t-acao') && /Tiquinho/.test(await p.textContent('#t-acao')), 'perto do Tiquinho aparece o botão de falar'); await p.click('#t-acao'); }
+  else { conf(tela, await p.isVisible('#dica') && /Tiquinho/.test(await p.textContent('#dica')), 'perto do Tiquinho aparece a dica do E'); await p.keyboard.press('KeyE'); }
+  conf(tela, await p.isVisible('#conversa') && /Zerão/.test(await p.textContent('#c-lugar')), 'abre a conversa com a missão do Zerão');
+  await foto(p, tela + '-4-conversa');
+  await p.click('#b-outra');
+  const t2 = await p.textContent('#c-titulo');
+  await p.click('#b-aceita');
+  conf(tela, await M(() => window.__mao.modo === 'jogo' && !!window.__mao.S.missao), `aceitar começa a missão (${t2})`);
+  await M(() => { for (let i = 0; i < 3; i++) window.__mao.quadro(); });
+  conf(tela, await p.isVisible('#missao'), 'a missão aparece no placar');
+  await foto(p, tela + '-5-missao');
+  // o mapa
+  // no computador o mouse fica travado na tela (como em jogo de PC): o mapa é a tecla M e a pausa é o Esc
+  if (tela === 'pc') await p.keyboard.press('KeyM'); else await p.click('#b-mapa');
+  conf(tela, await p.isVisible('#mapa-tela') && (await p.$$('#mp-lista li')).length === 8, 'o mapa abre com os 8 lugares');
+  await p.waitForTimeout(200);
+  await foto(p, tela + '-6-mapa');
+  await p.click('#b-mapa-x');
+  conf(tela, await M(() => window.__mao.modo === 'jogo'), 'fecha o mapa e volta pro jogo');
+  // pausa e as outras câmeras
+  if (tela === 'pc') await M(() => { if (document.pointerLockElement) document.exitPointerLock(); else window.__mao.pausaTeste(); }); else await p.click('#b-pausa');
+  await p.waitForTimeout(150);
+  conf(tela, await p.isVisible('#pausa') && await p.isVisible('#b-desiste'), 'pausa, com o desistir da missão');
+  await p.click('#b-desiste');
+  conf(tela, await M(() => window.__mao.modo === 'jogo' && !window.__mao.S.missao), 'desistir larga a missão');
+  for (const c of [2, 1]) {
+    await M(c => { window.__mao.cam(c); window.__mao.poe(-36, 0.3, -130, 0, -0.1); window.__mao.passo(0.3); for (let i = 0; i < 4; i++) window.__mao.quadro(); }, c);
+    await foto(p, tela + '-7-cam' + c);
   }
-  console.log(`\n${ok} ok, ${falhou} falharam`);
-  process.exit(falhou ? 1 : 0);
+  const fp = await M(() => { const m = window.__mao, P = m.S.p.p, c = window.__maoCam(); return Math.hypot(c.x - P.x, c.y - P.y - 0.5, c.z - P.z); });
+  conf(tela, fp < 0.3, 'a primeira pessoa põe a câmera nos olhos do macaco');
+  await M(() => { window.__mao.cam(3); });
+  // a noite chega e o dia acaba às 19h com a ficha de procurado
+  await M(() => { window.__mao.hora(0.85); window.__mao.poe(-200, 0.3, 280, 1.2, -0.45); window.__mao.passo(0.3); for (let i = 0; i < 4; i++) window.__mao.quadro(); });
+  await foto(p, tela + '-8-noite');
+  await M(() => window.__mao.fim());
+  await p.waitForSelector('#fim:not([hidden])', { timeout: 15000 });
+  conf(tela, /R\$/.test(await p.textContent('#f-total')), 'o fim do dia mostra o prejuízo');
+  const ficha = await M(() => window.__mao.ficha());
+  conf(tela, ficha.startsWith('data:image/jpeg') && ficha.length > 80000, 'a ficha de procurado sai em JPEG');
+  await foto(p, tela + '-9-fim');
+  const largura = await M(() => [document.documentElement.scrollWidth, innerWidth]);
+  conf(tela, largura[0] <= largura[1], 'nada passa da largura da tela');
+  conf(tela, erros.length === 0, 'sem erro de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));
+  await b.close();
+}
+(async () => {
+  for (const t of (process.env.TELAS || 'pc,cel').split(',')) await roda(t);
+  console.log(`\n${ok.length} ok, ${ruim.length} falharam`);
+  if (ruim.length) { console.log(ruim.join('\n')); process.exit(1); }
 })();

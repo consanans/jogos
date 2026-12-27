@@ -8,7 +8,7 @@ Os jogos independentes do Thales (@consanans), fora do Corre. Os da web estão n
 | **Duvido**: desenha uma ladeira com o dedo, desce de carrinho de rolimã e manda o link. | `web/duvido` | `godot/duvido` | mougus.com.br/jogos/duvido |
 | **Gambiarra**: monta a tralha da casa pra laranja cair no rádio, e cada batida vira beat. | `web/gambiarra` | `godot/gambiarra` | (ainda não) |
 | **Nó**: twister de dedo pra 2 a 4 pessoas no mesmo celular. | `web/no` | (fica na web) | mougus.com.br/jogos/no |
-| **Mão Leve**: simulador de macaco-prego em 3D no Parque Arthur Thomas; rouba do povo pelos cipós e guarda no oco antes das 18h. | `web/mao-leve` | (ainda não) | (ainda não) |
+| **Mão Leve**: macaco-prego solto em Londrina, em 3D visto de cima: escala prédio, voa de cipó, rouba do povo e guarda no oco do Arthur Thomas; 8 lugares e 15 missões do bando, das 16h às 19h. | `web/mao-leve` | (ainda não) | (ainda não) |
 
 ## Godot
 
@@ -34,9 +34,10 @@ Cada jogo web é uma página só, sem nada pra instalar.
 - `web/gambiarra/gambiarra.html`: a página inteira (o Matter.js 0.19.0 vem do cdnjs).
 - `web/no`: `no.html` e o teste `teste.cjs`.
 - `web/mao-leve`: 3D com o three.js 0.170.0 (do jsdelivr). O código em partes (`partes/`: base e texturas PBR
-  feitas na hora, céu com dispersão e nuvens volumétricas, mundo procedural, gente, partículas na GPU,
-  pós-processamento com motion blur, som e jogo); `node monta.mjs` junta tudo no `mao-leve.html`. Teste no
-  Playwright (`teste.cjs`, 70 ok): precisa do `playwright` e do `three@0.170.0` no `NODE_PATH`.
+  feitas na hora, céu com dispersão e nuvens volumétricas, a cidade procedural com física, gente,
+  partículas na GPU, pós-processamento com motion blur, som, missões e jogo); `node monta.mjs` junta tudo no
+  `mao-leve.html`. Câmeras: de cima (o padrão), atrás e 1ª pessoa. Teste no Playwright (`teste.cjs`, 88 ok,
+  computador e celular): precisa do `playwright` e do `three@0.170.0` no `NODE_PATH`.
 
 As páginas do mougus.com.br são estas com o "← Mougus", o favicon e o título do site em volta.
 

@@ -7,6 +7,7 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const lerp = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const TAU = Math.PI * 2;
+const V0 = () => new THREE.Vector3();
 
 // sorteio que sempre dá o mesmo resultado pra mesma semente (a tarde do dia é igual pra todo mundo)
 function rng(seed) {
@@ -77,8 +78,10 @@ function celulas(n, seed) {
 let ANISO = 4;
 function forno(tam, fn, forca = 2.5) {
   const n = tam * tam, cor = new Uint8Array(n * 4), orm = new Uint8Array(n * 4), nor = new Uint8Array(n * 4), alt = new Float32Array(n);
+  let emi = null;
   for (let y = 0; y < tam; y++) for (let x = 0; x < tam; x++) {
     const i = y * tam + x, s = fn((x + 0.5) / tam, (y + 0.5) / tam);
+    if (s.length > 6) { if (!emi) emi = new Uint8Array(n * 4); const e = s[6]; emi[i * 4] = clamp(e[0], 0, 1) * 255; emi[i * 4 + 1] = clamp(e[1], 0, 1) * 255; emi[i * 4 + 2] = clamp(e[2], 0, 1) * 255; emi[i * 4 + 3] = 255; }
     cor[i * 4] = clamp(s[0], 0, 1) * 255; cor[i * 4 + 1] = clamp(s[1], 0, 1) * 255; cor[i * 4 + 2] = clamp(s[2], 0, 1) * 255; cor[i * 4 + 3] = 255;
     alt[i] = s[3];
     orm[i * 4 + 1] = clamp(s[4], 0.02, 1) * 255; orm[i * 4 + 2] = clamp(s[5] || 0, 0, 1) * 255; orm[i * 4 + 3] = 255;
@@ -102,7 +105,7 @@ function forno(tam, fn, forca = 2.5) {
     t.needsUpdate = true;
     return t;
   };
-  return { map: tex(cor, true), normalMap: tex(nor, false), orm: tex(orm, false) };
+  return { map: tex(cor, true), normalMap: tex(nor, false), orm: tex(orm, false), emissiveMap: emi ? tex(emi, true) : null };
 }
 const hex = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
@@ -130,12 +133,14 @@ const RECEITAS = {
     const A = hex('#6E2C1E'), B = hex('#A04A31'), P = hex('#A87660');
     return [512, (u, v) => {
       const [d1, d2, id] = c(u, v);
-      const pedra = sstep(0.36, 0.16, d1) * ((id * 7919) % 7 === 0 ? 1 : 0);
+      // sem pedrisco: visto de cima, cada pedrinha virava um botão na trilha; a terra fica só com o pisado (as células)
+      const pisado = sstep(0.1, 0.42, d2 - d1), pedra = 0;
       const n = f(u, v), mm = m(u, v), qq = q(u, v);
       let col = mix3(A, B, n * 0.8 + mm * 0.2 + (qq - 0.5) * 0.5);
-      col = mix3(col, P, pedra * 0.6);
-      const h = n * 0.5 + pedra * 0.6 + mm * 0.15;
-      return [col[0], col[1], col[2], h, 0.92 - pedra * 0.35, 0];
+      col = mix3(col, P, pedra * 0.3);
+      col = mix3(col, A, (1 - pisado) * 0.05);
+      const h = n * 0.5 + pisado * 0.015 + mm * 0.15;
+      return [col[0], col[1], col[2], h, 0.94, 0];
     }, 2.2];
   },
   // o chão fora da trilha: capim seco de fim de ano, dourado, com terra aparecendo
@@ -149,6 +154,20 @@ const RECEITAS = {
       col = mix3(col, T, terra * 0.35);
       return [col[0], col[1], col[2], n * 0.4 + fio * 0.5 - terra * 0.3, 0.96, 0];
     }, 2.0];
+  },
+  // o gramado de longe (praça, parque, canteiro): palha dourada sem listra nenhuma (listra fina vira zebra de longe),
+  // manchas mais secas, pontinho de capim e terra aparecendo
+  gramado: () => {
+    const f = fbmT(171, 4, 4), g = fbmT(172, 12, 3), t = fbmT(173, 3, 3), c = celulas(48, 174);
+    const A = hex('#A87C38'), B = hex('#D9AE5A'), T = hex('#8A4A2C');
+    return [512, (u, v) => {
+      const n = f(u, v), m = g(u, v), terra = sstep(0.62, 0.8, t(u, v));
+      const [d1, , id] = c(u, v), tufo = sstep(0.22, 0.05, d1) * ((id * 131) % 3 === 0 ? 1 : 0.4);
+      let col = mix3(A, B, n * 0.75 + (m - 0.5) * 0.35);
+      col = mix3(col, T, terra * 0.3);
+      const k = 1 - tufo * 0.14;
+      return [col[0] * k, col[1] * k, col[2] * k, n * 0.35 + m * 0.2 + tufo * 0.06 - terra * 0.15, 0.96, 0];
+    }, 1.4];
   },
   // tábua de banco e de portal: veio e emenda
   madeira: () => {
@@ -213,6 +232,76 @@ const RECEITAS = {
       return [k, k * 0.97, k * 0.95, n * 0.5 - poro * 0.5, 0.9, 0];
     }, 1.6];
   },
+  // fachada de prédio: 8 vãos de 4 m por 8 andares de 3,2 m (o bloco repete a cada 32 x 25,6 m).
+  // A janela é vidro liso (reflete o céu) e um terço delas acende de noite, cada uma num tom
+  fachada: () => {
+    const f = fbmT(111, 8, 3), g = fbmT(112, 32, 2), rr = rng(113);
+    const acesa = []; for (let i = 0; i < 64; i++) acesa.push(rr() < 0.34 ? (rr() < 0.75 ? [1, 0.72, 0.42] : [0.85, 0.9, 1]) : [0, 0, 0]);
+    return [512, (u, v) => {
+      const bx = u * 8, by = v * 8, ix = Math.floor(bx), iy = Math.floor(by), fx = bx - ix, fy = by - iy;
+      const jan = fx > 0.2 && fx < 0.8 && fy > 0.24 && fy < 0.78;
+      const moldura = !jan && fx > 0.16 && fx < 0.84 && fy > 0.2 && fy < 0.82;
+      const laje = fy < 0.06;
+      const n = f(u, v), s2 = g(u, v);
+      if (jan) {
+        const refl = 0.16 + (1 - fy) * 0.18 + (s2 - 0.5) * 0.05;
+        return [refl * 0.8, refl * 0.85, refl * 1.05, 0.1, 0.08, 0, acesa[(iy * 8 + ix) % 64].map(c => c * (0.75 + n * 0.5))];
+      }
+      const k = (moldura ? 0.62 : laje ? 0.74 : 0.86) + (n - 0.5) * 0.12;
+      return [k, k, k, moldura ? 0.6 : laje ? 0.8 : 0.7 + n * 0.1, 0.82, 0, [0, 0, 0]];
+    }, 2.0];
+  },
+  asfalto: () => {
+    const f = fbmT(121, 6, 4), g = fbmT(122, 64, 1), t = fbmT(123, 3, 3);
+    return [512, (u, v) => {
+      const n = f(u, v), pedra = Math.pow(g(u, v), 5), mancha = sstep(0.55, 0.75, t(u, v));
+      const k = 0.17 + n * 0.08 + pedra * 0.25 - mancha * 0.05;
+      return [k * 1.05, k, k * 1.02, n * 0.3 + pedra * 0.5, 0.88 - mancha * 0.25, 0];
+    }, 1.4];
+  },
+  // calçada de placa de concreto de 50 cm, com a junta e o desgaste
+  calcada: () => {
+    const f = fbmT(131, 4, 4), c = celulas(16, 132);
+    return [256, (u, v) => {
+      const fx = (u * 4) % 1, fy = (v * 4) % 1, junta = Math.min(fx, 1 - fx, fy, 1 - fy) < 0.03;
+      const n = f(u, v), [d1] = c(u, v);
+      const k = junta ? 0.42 : 0.72 + n * 0.12 - sstep(0.1, 0.0, d1) * 0.08;
+      return [k * 1.02, k * 0.97, k * 0.92, junta ? 0 : 0.6 + n * 0.2, 0.9, 0];
+    }, 1.6];
+  },
+  // o petit-pavé do Calçadão de Londrina: os elos de corrente, preto no branco, um passando por dentro do outro
+  pave: () => {
+    const f = fbmT(141, 32, 2);
+    return [512, (u, v) => {
+      const lin = Math.floor(v * 4), off = lin % 2 ? 0.5 : 0, x = (u * 4 + off) % 1, y = (v * 4) % 1;
+      const ext = Math.max(Math.abs(x - 0.5) / 0.42, Math.abs(y - 0.5) / 0.3), elo = ext < 1 && ext > 0.62;
+      const barra = Math.abs(y - 0.5) < 0.09 && (x < 0.12 || x > 0.88);
+      const preto = elo || barra;
+      const pedra = f(u * 3, v * 3), junta = pedra < 0.32;
+      const k = preto ? 0.1 + pedra * 0.06 : 0.84 + pedra * 0.1;
+      return [junta ? k * 0.7 : k, junta ? k * 0.68 : k * 0.98, junta ? k * 0.66 : k * 0.95, junta ? 0 : 0.5 + pedra * 0.3, 0.7, 0];
+    }, 2.6];
+  },
+  // telha de barro, fileira por fileira
+  telha: () => {
+    const f = fbmT(151, 4, 3);
+    return [256, (u, v) => {
+      const fy = (v * 8) % 1, fil = Math.floor(v * 8), fx = (u * 8 + (fil % 2) * 0.5) % 1;
+      const onda = Math.pow(Math.sin(fx * Math.PI), 0.6), sobra = sstep(0.0, 0.15, fy);
+      const n = f(u, v), h = onda * 0.7 * sobra + n * 0.2;
+      const k = 0.6 + onda * 0.35 * sobra + (n - 0.5) * 0.2;
+      return [0.72 * k, 0.32 * k, 0.18 * k, h, 0.7, 0];
+    }, 2.4];
+  },
+  // a pista de corrida do Zerão: borracha vermelha com as raias brancas
+  pista: () => {
+    const f = fbmT(161, 32, 2);
+    return [256, (u, v) => {
+      const raia = Math.abs(((u * 6) % 1) - 0.5) > 0.47, n = f(u, v);
+      const k = 0.7 + n * 0.3;
+      return raia ? [0.92, 0.9, 0.88, 0.5, 0.6, 0] : [0.62 * k, 0.2 * k, 0.16 * k, n * 0.5, 0.82, 0];
+    }, 1.4];
+  },
   // água do lago: só o relevo (as ondas), a cor sai do céu refletido
   agua: () => {
     const f = fbmT(101, 4, 4);
@@ -232,7 +321,7 @@ async function assaTexturas(passo) {
 // material PBR a partir da textura: cor, normal, aspereza e metal; rep = quantas vezes repete por metro
 function pbr(T, k, o = {}) {
   const t = T[k];
-  const clone = tx => { if (!o.rep) return tx; const c = tx.clone(); c.repeat.set(o.rep[0], o.rep[1]); c.needsUpdate = true; return c; };
+  const clone = tx => { if (!tx) return null; if (!o.rep) return tx; const c = tx.clone(); c.repeat.set(o.rep[0], o.rep[1]); c.needsUpdate = true; return c; };
   const m = new THREE.MeshStandardMaterial({
     map: clone(t.map), normalMap: clone(t.normalMap), roughnessMap: clone(t.orm), metalnessMap: o.metal ? clone(t.orm) : null, aoMap: o.ao ? clone(t.orm) : null,
     color: o.cor !== undefined ? new THREE.Color(o.cor) : new THREE.Color(1, 1, 1),
@@ -240,6 +329,7 @@ function pbr(T, k, o = {}) {
     vertexColors: !!o.vc,
   });
   m.normalScale.set(o.ns || 1, o.ns || 1);
+  if (o.emi && t.emissiveMap) { m.emissiveMap = clone(t.emissiveMap); m.emissive = new THREE.Color(1, 1, 1); m.emissiveIntensity = 0; }
   if (o.aoForca !== undefined) m.aoMapIntensity = o.aoForca;
   return m;
 }

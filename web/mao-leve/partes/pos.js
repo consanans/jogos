@@ -56,7 +56,7 @@ class Pos {
     this.rt = null;
     this.uni = {
       tCor: { value: null }, tProf: { value: null }, uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2(1, 1) },
-      uBlur: { value: 1 }, uExpo: { value: 1 }, uTempo: { value: 0 }, uDens: { value: 0.0016 }, uVinheta: { value: 0.9 },
+      uBlur: { value: 1 }, uExpo: { value: 1 }, uTempo: { value: 0 }, uDens: { value: 0.0011 }, uVinheta: { value: 0.9 },
       uCam: { value: new THREE.Vector3() }, uSol: { value: new THREE.Vector3() }, uCorSol: { value: new THREE.Color() }, uNevoa: { value: new THREE.Color() },
     };
     this.mat = new THREE.ShaderMaterial({ vertexShader: CEU_VERT, fragmentShader: POS_FRAG, uniforms: this.uni, depthTest: false, depthWrite: false });
@@ -85,7 +85,7 @@ class Pos {
     u.uInvVP.value.copy(vp).invert();
     u.uPrevVP.value.copy(this.temPrev ? this.prev : vp);
     // obturador de meio quadro, igual em 30 ou 120 quadros por segundo
-    u.uBlur.value = this.blurLiga ? clamp((1 / 60) / Math.max(dt, 1e-3), 0.3, 2.5) * 0.55 : 0;
+    u.uBlur.value = this.blurLiga ? clamp((1 / 60) / Math.max(dt, 1e-3), 0.3, 2.5) * 0.55 * (this.blurForca || 1) : 0;
     u.uTempo.value = tempo;
     u.uCam.value.copy(camera.position);
     this.prev.copy(vp); this.temPrev = true;

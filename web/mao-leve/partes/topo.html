@@ -4,104 +4,141 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mão Leve</title>
-<meta name="claude:search" content="Mão Leve é um jogo 3D de macaco-prego. Segurando o dedo o macaco agarra o cipó, soltando ele voa entre ipês floridos, e passando raspando no pessoal da trilha pega pastel, celular e chave do carro pra guardar no oco do bando antes que o guarda o pegue com a rede. A tarde cai durante a partida até o parque fechar, com pôr do sol, nuvens, pétalas e vagalumes. Lembra jogos de balanço em cipó e de bicho aprontando.">
+<meta name="claude:search" content="Mão Leve é um jogo 3D de macaco-prego solto em Londrina, visto de cima: anda, corre, escala prédio e árvore e voa de cipó entre os postes e os ipês, rouba pastel e celular do povo e cumpre missões do bando no Calçadão, na Catedral, no Zerão, no Lago Igapó, na Gleba Palhano, no Estádio do Café e no Parque Arthur Thomas, fugindo da guarda. A tarde cai até a noite com o céu e as nuvens de verdade. Lembra jogos de mundo aberto com balanço de teia.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@500;700;800&display=swap">
 <style>
-/* Tema único, de propósito: o jogo é um fim de tarde no parque e a moldura é a noite que vem chegando.
-   Nada de verde em lugar nenhum (regra da casa): a mata é de ipê, jacarandá e flamboyant em flor */
+/* Tema único, de propósito: o jogo é um fim de tarde em Londrina e a moldura é a noite que vem chegando.
+   Nada de verde em lugar nenhum (regra da casa): as árvores são ipê, jacarandá e flamboyant em flor */
 :root{
   color-scheme:dark;
   --fora:#140C12;
-  --cartao:#22141D;
-  --vidro:rgba(24,13,20,.84);
-  --borda:rgba(255,243,227,.16);
+  --vidro:rgba(24,13,20,.8);
+  --borda:rgba(255,243,227,.18);
   --creme:#FFF3E3;
   --creme2:#E6CFC0;
   --apagado:#B49A90;
   --amarelo:#F5C02E;
-  --amarelo2:#B98708;
   --rosa:#FF4F9A;
   --rosa2:#A3245C;
   --laranja:#FF7A2F;
   --tinta:#1B1416;
   --f-tit:"Bungee","Arial Black",Impact,sans-serif;
   --f-txt:"Rubik",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
 }
 *,*::before,*::after{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;background:var(--fora);color:var(--creme);font-family:var(--f-txt);overflow:hidden;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--fora);color:var(--creme);font-family:var(--f-txt);overflow:hidden;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
 [hidden]{display:none!important}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-user-select:none;user-select:none}
-button:focus-visible,a:focus-visible{outline:3px solid var(--amarelo);outline-offset:2px}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--amarelo);outline-offset:2px}
 svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 
 #app{position:fixed;inset:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #c{position:absolute;inset:0;width:100%;height:100%;display:block;background:#2A1A2E}
 
-/* o placar de cima: a hora, o mapa da trilha, o que tá no oco, o que pesa nas costas e o Seu Juca */
-#hud{position:absolute;left:0;right:0;top:0;z-index:4;pointer-events:none;
-  padding:max(10px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px))}
-.hl{display:flex;align-items:center;gap:10px}
-.relogio{flex:none;line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.55)}
-.relogio b{display:block;font:400 30px/1 var(--f-tit);font-variant-numeric:tabular-nums}
-.relogio small{display:block;font:800 12px/1.2 var(--f-txt);color:var(--creme2);margin-top:3px}
+/* a mira: um pontinho no meio, e o anel que pula pro galho (ou poste, ou quina) que o cipó agarra */
+#mira{position:absolute;left:50%;top:50%;z-index:3;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--creme);box-shadow:0 0 0 1.5px rgba(27,20,22,.7);pointer-events:none}
+#alvo.acima::after{content:'';position:absolute;left:50%;top:-14px;margin-left:-7px;border:7px solid transparent;border-bottom:9px solid var(--amarelo);border-top:0;filter:drop-shadow(0 0 1px rgba(27,20,22,.8))}
+#alvo{position:absolute;left:0;top:0;z-index:3;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid var(--amarelo);box-shadow:0 0 0 2px rgba(27,20,22,.55),inset 0 0 0 2px rgba(27,20,22,.4);pointer-events:none;opacity:0;transition:opacity .12s}
+#alvo.on{opacity:1}
+#alvo::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:var(--amarelo)}
+
+/* os marcadores no mundo: quem dá missão (!), o próximo objetivo, o esconderijo */
+#marcas{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.mk{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;will-change:transform}
+.mk i{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font:400 16px/1 var(--f-tit);font-style:normal;color:var(--tinta);background:var(--amarelo);border:2.5px solid var(--tinta);box-shadow:0 3px 0 rgba(0,0,0,.4)}
+.mk.feito i{background:var(--creme2)}
+.mk.obj i{background:var(--rosa);color:#fff;border-radius:50%}
+.mk.oco i{background:#C98A52}
+.mk span{font:800 12px/1.15 var(--f-txt);color:var(--creme);text-shadow:0 1px 0 var(--tinta),0 0 4px rgba(0,0,0,.8);white-space:nowrap;text-align:center}
+
+/* o placar de cima: a hora, o que tá no esconderijo, o que pesa nas costas, a guarda, o mapinha */
+#hud{position:absolute;inset:0;z-index:4;pointer-events:none}
+.topo{position:absolute;left:calc(10px + var(--sl));right:calc(10px + var(--sr));top:calc(8px + var(--st));display:flex;align-items:flex-start;gap:8px}
+.esq{display:flex;gap:6px;flex:1;min-width:0;flex-wrap:wrap;align-items:stretch}
+.relogio{line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.55);padding-right:4px}
+.relogio b{display:block;font:400 26px/1 var(--f-tit);font-variant-numeric:tabular-nums}
+.relogio small{display:block;font:800 11px/1.2 var(--f-txt);color:var(--creme2);margin-top:3px}
 .relogio.tarde b{color:var(--amarelo)}
 .relogio.fecha b{color:var(--rosa)}
-#mapa{flex:1;height:34px;border-radius:10px;background:var(--vidro);border:1.5px solid var(--borda)}
-.br{flex:none;width:44px;height:44px;border-radius:14px;border:1.5px solid var(--borda);background:var(--vidro);display:grid;place-items:center;pointer-events:auto}
-.hl2{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
-.chip{background:var(--vidro);border:1.5px solid var(--borda);border-radius:12px;padding:5px 10px 6px;display:flex;flex-direction:column;gap:2px;min-width:0}
-.chip small{font:800 11px/1 var(--f-txt);color:var(--apagado)}
-.chip b{font:800 16px/1.1 var(--f-txt);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{background:var(--vidro);border:1.5px solid var(--borda);border-radius:12px;padding:5px 9px 6px;display:flex;flex-direction:column;gap:2px;min-width:0;max-width:210px}
+.chip small{font:800 10.5px/1 var(--f-txt);color:var(--apagado);white-space:nowrap}
+.chip b{font:800 15px/1.1 var(--f-txt);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip.oco b{color:var(--amarelo)}
-.chip.carga{flex:1}
-.peso{display:block;height:5px;border-radius:3px;background:rgba(255,243,227,.14);overflow:hidden;margin-top:2px}
+.peso{display:block;height:4px;border-radius:3px;background:rgba(255,243,227,.14);overflow:hidden;margin-top:2px}
 .peso span{display:block;height:100%;width:0;background:var(--amarelo);border-radius:3px;transition:width .2s}
 .peso.cheio span{background:var(--rosa)}
-.juca{display:flex;gap:3px;margin-top:2px}
-.juca i{width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,243,227,.35)}
-.juca i.on{background:var(--rosa);border-color:var(--rosa)}
-.enc{margin-top:8px;display:inline-flex;align-items:center;gap:8px;background:var(--vidro);border:1.5px solid rgba(245,192,46,.5);border-radius:12px;padding:6px 10px;font:700 13px/1.25 var(--f-txt)}
-.enc b{color:var(--amarelo)}
-.enc.feito{border-color:rgba(255,79,154,.6)}
-.enc.feito b{color:var(--rosa)}
+.guarda{display:flex;gap:3px;margin-top:3px}
+.guarda i{width:11px;height:11px;border-radius:50%;border:2px solid rgba(255,243,227,.35)}
+.guarda i.on{background:var(--rosa);border-color:var(--rosa)}
+.dir{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.bts-topo{display:flex;gap:6px}
+.br{flex:none;width:44px;height:44px;border-radius:14px;border:1.5px solid var(--borda);background:var(--vidro);display:grid;place-items:center;pointer-events:auto}
+#mini{width:112px;height:112px;border-radius:50%;background:var(--vidro);border:2px solid var(--borda);pointer-events:auto;cursor:pointer}
 
-/* os balões do povo e do Seu Juca: escritos em cima do 3D, na posição projetada da cabeça */
+/* a missão em andamento e o nome do lugar quando chega */
+#missao{position:absolute;left:50%;bottom:calc(14px + var(--sb));transform:translateX(-50%);z-index:4;pointer-events:none;
+  background:var(--vidro);border:2px solid rgba(245,192,46,.55);border-radius:16px;padding:6px 14px 7px;text-align:center;max-width:min(52vw,400px)}
+#missao small{display:block;font:800 11px/1.1 var(--f-txt);color:var(--amarelo)}
+#missao b{display:block;font:800 14.5px/1.25 var(--f-txt);text-wrap:balance}
+#missao em{display:block;font:400 20px/1.1 var(--f-tit);font-style:normal;font-variant-numeric:tabular-nums;margin-top:2px}
+#missao em:empty{display:none}
+#missao em.pouco{color:var(--rosa)}
+#lugar{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;opacity:0;transition:opacity .6s;width:90%}
+#lugar.on{opacity:1}
+#lugar b{display:block;font:400 clamp(26px,6vw,44px)/1 var(--f-tit);color:var(--amarelo);text-shadow:0 3px 0 var(--rosa2),0 0 14px rgba(0,0,0,.6)}
+#lugar small{display:block;font:800 15px/1.3 var(--f-txt);color:var(--creme);text-shadow:0 1px 0 var(--tinta),0 0 8px rgba(0,0,0,.8);margin-top:4px}
+#dica{position:absolute;left:50%;top:62%;transform:translateX(-50%);z-index:4;pointer-events:none;background:var(--vidro);border:1.5px solid var(--borda);border-radius:12px;padding:7px 12px;font:800 14px/1.2 var(--f-txt);white-space:nowrap}
+#dica kbd{display:inline-block;min-width:22px;margin-right:6px;background:var(--amarelo);color:var(--tinta);border:0;font:400 13px/1.3 var(--f-tit);text-align:center}
+
+/* o controle de toque: o direcional aparece onde o polegar encosta, na metade esquerda; o resto arrasta o olhar */
+#toque{position:absolute;inset:0;z-index:4;pointer-events:none}
+#stick{position:absolute;left:0;top:0;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:2px solid rgba(255,243,227,.3);background:rgba(24,13,20,.25);opacity:0;transition:opacity .15s}
+#stick.on{opacity:1}
+#stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,243,227,.45);border:2px solid rgba(255,243,227,.7)}
+#stick.corre i{background:rgba(245,192,46,.75);border-color:var(--amarelo)}
+.bt{position:absolute;pointer-events:auto;border-radius:50%;border:2.5px solid rgba(255,243,227,.4);background:rgba(24,13,20,.5);display:grid;place-items:center;font:800 12px/1.05 var(--f-txt);text-align:center;color:var(--creme);touch-action:none}
+.bt svg{width:30px;height:30px}
+.bt.on{background:rgba(245,192,46,.55);border-color:var(--amarelo)}
+#t-cipo{width:86px;height:86px;right:calc(22px + var(--sr));bottom:calc(26px + var(--sb));font-size:14px}
+#t-cipo.mira{border-color:var(--amarelo);box-shadow:0 0 0 3px rgba(245,192,46,.35)}
+#t-pula{width:66px;height:66px;right:calc(120px + var(--sr));bottom:calc(18px + var(--sb))}
+#t-acao{min-width:66px;height:46px;border-radius:14px;right:calc(22px + var(--sr));bottom:calc(124px + var(--sb));padding:0 12px;background:var(--amarelo);color:var(--tinta);border-color:var(--tinta);font:800 14px/1.1 var(--f-txt);max-width:60vw}
+
+/* os balões do povo e da guarda */
 #baloes{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
 .balao{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:#FFF8EE;color:var(--tinta);border:2.5px solid var(--tinta);border-radius:14px;
-  padding:5px 10px 6px;font:800 14px/1.2 var(--f-txt);max-width:190px;text-align:center;text-wrap:balance;box-shadow:0 3px 0 rgba(0,0,0,.35);white-space:normal}
+  padding:5px 10px 6px;font:800 14px/1.2 var(--f-txt);max-width:200px;text-align:center;text-wrap:balance;box-shadow:0 3px 0 rgba(0,0,0,.35);white-space:normal}
 .balao::after{content:"";position:absolute;left:50%;bottom:-9px;width:12px;height:12px;background:#FFF8EE;border-right:2.5px solid var(--tinta);border-bottom:2.5px solid var(--tinta);transform:translateX(-50%) rotate(45deg)}
-.balao.juca{background:var(--amarelo)}
-.balao.juca::after{background:var(--amarelo)}
-.balao.prego{background:var(--rosa);color:#fff}
-.balao.prego::after{background:var(--rosa)}
+.balao.guarda{background:var(--amarelo)}
+.balao.guarda::after{background:var(--amarelo)}
+.balao.bando{background:var(--rosa);color:#fff}
+.balao.bando::after{background:var(--rosa)}
 .mais{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:400 20px/1 var(--f-tit);color:var(--amarelo);text-shadow:0 2px 0 var(--tinta),0 0 6px rgba(0,0,0,.6);white-space:nowrap}
 .mais.menos{color:var(--rosa)}
-
-#toast{position:absolute;left:50%;top:42%;z-index:5;transform:translate(-50%,-50%) scale(.9);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;
-  background:var(--vidro);border:2px solid var(--borda);border-radius:18px;padding:10px 16px;font:800 16px/1.3 var(--f-txt);text-align:center;max-width:min(86vw,420px);text-wrap:balance}
+#toast{position:absolute;left:50%;top:36%;z-index:5;transform:translate(-50%,-50%) scale(.9);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;
+  background:var(--vidro);border:2px solid var(--borda);border-radius:18px;padding:10px 16px;font:800 16px/1.3 var(--f-txt);text-align:center;max-width:min(86vw,440px);text-wrap:balance}
 #toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #toast b{color:var(--amarelo)}
-#seq{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));z-index:4;transform:translateX(-50%);pointer-events:none;
-  font:400 18px/1 var(--f-tit);color:var(--creme);text-shadow:0 2px 0 var(--tinta);opacity:0;transition:opacity .2s}
-#seq.on{opacity:1}
 
-/* as telas: o cartaz da entrada, a pausa e o fim com a ficha de procurado */
-.tela{position:absolute;inset:0;z-index:6;display:grid;place-items:center;overflow:auto;
-  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+/* as telas por cima do jogo */
+.tela{position:absolute;inset:0;z-index:6;display:grid;place-items:center;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;
+  padding:max(16px,var(--st)) max(16px,var(--sr)) max(16px,var(--sb)) max(16px,var(--sl))}
 .tela.escura{background:rgba(20,12,18,.62)}
-.cartaz{width:min(100%,440px);background:var(--vidro);border:2px solid var(--borda);border-radius:24px;padding:22px 20px 18px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.cartaz{width:min(100%,460px);background:var(--vidro);border:2px solid var(--borda);border-radius:24px;padding:20px 20px 18px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 .sobre{margin:0;font:800 13px/1.2 var(--f-txt);color:var(--apagado)}
-h1,h2{margin:6px 0 0;font:400 clamp(40px,13vw,58px)/1 var(--f-tit);color:var(--amarelo);text-shadow:0 4px 0 var(--rosa2)}
-h2{font-size:clamp(28px,8.5vw,40px)}
-.sub{margin:6px 0 14px;font:800 17px/1.25 var(--f-txt);color:var(--creme)}
-.como{margin:0 0 14px;padding:0;list-style:none;display:grid;gap:8px}
-.como li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start;font:500 15px/1.35 var(--f-txt);color:var(--creme2)}
+h1,h2{margin:6px 0 0;font:400 clamp(40px,12vw,58px)/1 var(--f-tit);color:var(--amarelo);text-shadow:0 4px 0 var(--rosa2)}
+h2{font-size:clamp(26px,8vw,36px)}
+.sub{margin:6px 0 12px;font:800 17px/1.25 var(--f-txt);color:var(--creme)}
+.como{margin:0 0 12px;padding:0;list-style:none;display:grid;gap:7px}
+.como li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start;font:500 14.5px/1.35 var(--f-txt);color:var(--creme2)}
 .como li b{color:var(--creme);font-weight:800}
-.como .n{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font:400 14px/1 var(--f-tit);color:var(--tinta);background:var(--amarelo)}
+.como .n{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font:400 13px/1 var(--f-tit);color:var(--tinta);background:var(--amarelo)}
 .como li:nth-child(2) .n{background:var(--rosa);color:#fff}
 .como li:nth-child(3) .n{background:var(--laranja)}
+.como li:nth-child(4) .n{background:var(--creme2)}
 .dia{margin:0;font:800 14px/1.3 var(--f-txt);color:var(--creme)}
 .dia b{color:var(--amarelo)}
 .rec{margin:2px 0 0;font:500 14px/1.3 var(--f-txt);color:var(--apagado);min-height:1.3em}
@@ -109,18 +146,61 @@ h2{font-size:clamp(28px,8.5vw,40px)}
   font:400 20px/1 var(--f-tit);box-shadow:0 5px 0 var(--rosa2);transition:transform .08s}
 .bp:active{transform:translateY(3px);box-shadow:0 2px 0 var(--rosa2)}
 .bs{flex:1;min-height:46px;border-radius:14px;border:2px solid var(--borda);background:rgba(255,243,227,.06);font:800 15px/1.1 var(--f-txt);padding:0 10px}
-.bts{display:flex;gap:8px;margin-top:12px}
+.bts{display:flex;gap:8px;margin-top:10px}
+.pilha{display:grid;gap:8px;margin-top:14px}
+.pilha .bp{margin-top:0}
+.pilha .bts{margin-top:0}
 .nota{margin:12px 0 0;font:500 13px/1.35 var(--f-txt);color:var(--apagado);text-align:center;text-wrap:balance}
+kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rgba(255,243,227,.14);border:1px solid var(--borda)}
+
+/* a conversa com quem dá a missão */
+.quem{display:flex;align-items:center;gap:10px}
+.quem i{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;font:400 22px/1 var(--f-tit);font-style:normal;color:var(--tinta);background:var(--amarelo);flex:none}
+.quem b{display:block;font:800 16px/1.2 var(--f-txt)}
+.quem small{display:block;font:700 13px/1.2 var(--f-txt);color:var(--apagado)}
+.fala{margin:12px 0 0;padding:12px 14px;border-radius:16px;background:#FFF8EE;color:var(--tinta);font:700 15.5px/1.4 var(--f-txt);text-wrap:pretty}
+.ficha{margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap}
+.ficha span{font:800 12.5px/1.1 var(--f-txt);padding:6px 9px;border-radius:9px;background:rgba(255,243,227,.1);border:1px solid var(--borda)}
+
+/* o mapa grande */
+.cartaz.mapa{width:min(100%,820px);padding:14px}
+.mapa-topo{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mapa-topo b{font:400 22px/1 var(--f-tit);color:var(--amarelo)}
+.mapa-topo small{display:block;font:700 13px/1.2 var(--f-txt);color:var(--apagado);margin-top:3px}
+.mapa-corpo{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:10px}
+@media (min-width:700px){.mapa-corpo{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+#mapa-cv{width:100%;aspect-ratio:1;border-radius:14px;background:#2A1A2E;display:block}
+.lugares{margin:0;padding:0;list-style:none;display:grid;gap:6px;align-content:start;max-height:min(62vh,520px);overflow:auto}
+/* celular deitado: o mapa cabe inteiro na altura da tela, sem rolar */
+@media (max-height:520px){#mapa-cv{width:auto;height:calc(100dvh - 104px);max-width:100%;justify-self:center}.lugares{max-height:calc(100dvh - 104px)}}
+.lugares li{border-radius:12px;background:rgba(255,243,227,.06);border:1px solid var(--borda);padding:8px 10px}
+.lugares li b{display:block;font:800 14px/1.2 var(--f-txt)}
+.lugares li small{display:block;font:600 12.5px/1.4 var(--f-txt);color:var(--creme2);margin-top:3px}
+.lugares li small i{font-style:normal;color:var(--amarelo)}
+.lugares li small i.ok{color:var(--apagado)}
+
+/* os ajustes */
+.aj{display:grid;gap:13px;margin-top:12px}
+.aj label,.aj .rot{display:block;font:800 14px/1.2 var(--f-txt)}
+.aj .rot small,.aj label small{font:600 12.5px/1.3 var(--f-txt);color:var(--apagado);display:block;margin-top:2px}
+.seg{display:flex;gap:4px;margin-top:6px;padding:4px;border-radius:14px;background:rgba(255,243,227,.06);border:1px solid var(--borda)}
+.seg button{flex:1;min-height:40px;border:0;border-radius:10px;background:none;font:800 13.5px/1.1 var(--f-txt);padding:0 6px}
+.seg button[aria-pressed="true"]{background:var(--amarelo);color:var(--tinta)}
+.faixa{display:flex;align-items:center;gap:10px;margin-top:4px}
+.faixa input{flex:1;accent-color:var(--rosa);height:30px}
+.faixa output{min-width:48px;text-align:right;font:800 14px/1 var(--f-txt);font-variant-numeric:tabular-nums}
+.liga{display:flex!important;align-items:center;justify-content:space-between;gap:12px}
+.liga input{width:24px;height:24px;flex:none;accent-color:var(--rosa)}
+
+/* o fim do dia: a ficha de procurado */
 .prej{margin:10px 0 6px;display:flex;flex-direction:column}
 .prej small{font:800 13px/1.2 var(--f-txt);color:var(--apagado)}
-.prej b{font:400 clamp(36px,11vw,50px)/1.05 var(--f-tit);color:var(--creme);font-variant-numeric:tabular-nums}
+.prej b{font:400 clamp(34px,10vw,48px)/1.05 var(--f-tit);color:var(--creme);font-variant-numeric:tabular-nums}
 #f-lista{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px;font:500 15px/1.3 var(--f-txt);color:var(--creme2)}
 #f-lista li{display:flex;justify-content:space-between;gap:10px}
 #f-lista li span:last-child{font-weight:800;color:var(--creme);font-variant-numeric:tabular-nums;white-space:nowrap}
-#f-extra{margin:10px 0 0;font:700 14px/1.35 var(--f-txt);color:var(--amarelo);min-height:0}
+#f-extra{margin:10px 0 0;font:700 14px/1.35 var(--f-txt);color:var(--amarelo)}
 #f-ficha{display:block;width:100%;margin-top:14px;border-radius:12px;background:#3A2A10;aspect-ratio:4/5;object-fit:cover;-webkit-touch-callout:default}
-.cartaz.fim{width:min(100%,460px)}
-.pausa-bts{display:grid;gap:8px;margin-top:14px}
 
 #carrega{position:absolute;inset:0;z-index:7;display:grid;place-items:center;background:var(--fora);text-align:center;padding:20px}
 #carrega p{margin:0;font:800 16px/1.4 var(--f-txt);color:var(--creme2)}
@@ -129,43 +209,56 @@ h2{font-size:clamp(28px,8.5vw,40px)}
 #carrega .barra span{display:block;height:100%;width:0;background:var(--rosa);transition:width .2s}
 #carrega.erro .barra{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media (max-width:360px){.relogio b{font-size:24px}.chip b{font-size:14px}.chip{padding:4px 8px 5px}}
+@media (max-width:560px){.relogio b{font-size:22px}.relogio small{display:none}.chip b{font-size:13.5px}.chip{padding:4px 7px 5px;max-width:150px}#mini{width:88px;height:88px}#missao{max-width:calc(100vw - 230px)}}
+@media (max-height:460px){#mini{width:82px;height:82px}#t-cipo{width:76px;height:76px}#t-pula{width:58px;height:58px;right:calc(106px + var(--sr))}#t-acao{bottom:calc(108px + var(--sb))}.relogio small{display:none}}
 </style>
 </head>
 <body>
 <div id="app">
-  <canvas id="c" aria-label="O parque em 3D"></canvas>
+  <canvas id="c" aria-label="Londrina em 3D"></canvas>
+  <div id="marcas"></div>
   <div id="baloes"></div>
+  <div id="mira" hidden></div>
+  <div id="alvo"></div>
   <div id="hud" hidden>
-    <div class="hl">
-      <div class="relogio" id="h-rel"><b id="h-hora">16:00</b><small>fecha às 18h</small></div>
-      <canvas id="mapa" aria-label="Mapa da trilha"></canvas>
-      <button id="b-pausa" class="br" aria-label="Pausar"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    <div class="topo">
+      <div class="esq">
+        <div class="relogio" id="h-rel"><b id="h-hora">16:00</b><small>o dia acaba às 19h</small></div>
+        <div class="chip oco"><small>No esconderijo</small><b id="h-grana">R$ 0</b></div>
+        <div class="chip"><small id="h-carga-t">Nas costas</small><b id="h-carga">nada</b><span class="peso" id="h-peso"><span></span></span></div>
+        <div class="chip"><small>Guarda</small><span class="guarda" id="h-guarda"><i></i><i></i><i></i><i></i><i></i></span></div>
+      </div>
+      <div class="dir">
+        <div class="bts-topo">
+          <button id="b-mapa" class="br" aria-label="Mapa"><svg class="i" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg></button>
+          <button id="b-pausa" class="br" aria-label="Pausar"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+        </div>
+        <canvas id="mini" aria-label="Mapinha: toca pra abrir o mapa"></canvas>
+      </div>
     </div>
-    <div class="hl2">
-      <div class="chip oco"><small>No oco</small><b id="h-oco">R$ 0</b></div>
-      <div class="chip carga"><small id="h-carga-t">Nas costas</small><b id="h-carga">nada</b><span class="peso" id="h-peso"><span></span></span></div>
-      <div class="chip"><small>Seu Juca</small><span class="juca" id="h-juca"><i></i><i></i><i></i><i></i><i></i></span></div>
-    </div>
-    <div class="enc" id="h-enc" hidden></div>
+    <div id="missao" hidden><small id="m-quem">Missão</small><b id="m-obj"></b><em id="m-tempo"></em></div>
+    <div id="lugar"><b id="l-nome"></b><small id="l-sub"></small></div>
+    <div id="dica" hidden></div>
+  </div>
+  <div id="toque" hidden>
+    <div id="stick"><i></i></div>
+    <button id="t-acao" class="bt" hidden></button>
+    <button id="t-pula" class="bt" aria-label="Pular"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></button>
+    <button id="t-cipo" class="bt" aria-label="Cipó: segura pra agarrar">cipó</button>
   </div>
   <div id="toast" role="status" aria-live="polite"></div>
-  <div id="seq"></div>
 
   <section id="inicio" class="tela" hidden>
     <div class="cartaz">
-      <p class="sobre">Parque Arthur Thomas, Londrina</p>
+      <p class="sobre">Londrina, vista de cima dos postes</p>
       <h1>Mão Leve</h1>
-      <p class="sub">Simulador de macaco-prego</p>
-      <ol class="como">
-        <li><span class="n">1</span><span><b>Segura o dedo:</b> o macaco agarra o cipó.</span></li>
-        <li><span class="n">2</span><span><b>Solta:</b> ele voa. Solta subindo, que voa mais longe.</span></li>
-        <li><span class="n">3</span><span><b>Passa raspando no pessoal</b> e pega o que tiver na mão. Leva pro <b>oco do bando</b> antes do parque fechar e foge da rede do Seu Juca.</span></li>
-      </ol>
-      <p class="dia" id="i-dia">A tarde de hoje</p>
+      <p class="sub">Simulador de macaco-prego solto na cidade</p>
+      <ol class="como" id="i-como"></ol>
+      <p class="dia" id="i-dia"></p>
       <p class="rec" id="i-rec"></p>
       <button id="b-jogar" class="bp">Bora, macaco</button>
-      <p class="nota">Tem som. No computador, a barra de espaço também segura.</p>
+      <div class="bts"><button id="b-aj1" class="bs">Ajustes da visão</button></div>
+      <p class="nota" id="i-nota"></p>
     </div>
   </section>
 
@@ -173,27 +266,62 @@ h2{font-size:clamp(28px,8.5vw,40px)}
     <div class="cartaz">
       <h2>Pausado</h2>
       <p class="sub" id="p-info"></p>
-      <div class="pausa-bts">
+      <div class="pilha">
         <button id="b-volta" class="bp">Continuar</button>
-        <button id="b-som" class="bs">Som: ligado</button>
-        <button id="b-sair" class="bs">Desistir da tarde</button>
+        <div class="bts"><button id="b-mapa2" class="bs">Mapa</button><button id="b-aj2" class="bs">Ajustes</button></div>
+        <div class="bts"><button id="b-som" class="bs">Som: ligado</button><button id="b-fecha" class="bs">Encerrar o dia</button></div>
       </div>
     </div>
   </section>
 
+  <section id="conversa" class="tela escura" hidden>
+    <div class="cartaz">
+      <div class="quem"><i id="c-ic">!</i><div><b id="c-nome"></b><small id="c-lugar"></small></div></div>
+      <h2 id="c-titulo"></h2>
+      <p class="fala" id="c-fala"></p>
+      <div class="ficha" id="c-ficha"></div>
+      <button id="b-aceita" class="bp">Bora</button>
+      <div class="bts"><button id="b-recusa" class="bs">Agora não</button></div>
+    </div>
+  </section>
+
+  <section id="mapa-tela" class="tela escura" hidden>
+    <div class="cartaz mapa">
+      <div class="mapa-topo"><div><b>Londrina</b><small id="mp-conta"></small></div><button id="b-mapa-x" class="br" aria-label="Fechar o mapa"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="mapa-corpo"><canvas id="mapa-cv"></canvas><ul class="lugares" id="mp-lista"></ul></div>
+    </div>
+  </section>
+
+  <section id="ajustes" class="tela escura" hidden>
+    <div class="cartaz">
+      <h2>Ajustes da visão</h2>
+      <div class="aj">
+        <div><span class="rot">Câmera<small>No computador, a tecla V troca no meio do jogo.</small></span><div class="seg" id="a-cam"><button data-v="3">De cima</button><button data-v="2">Atrás</button><button data-v="1">1ª pessoa</button></div></div>
+        <div id="a-dist-l"><label for="a-dist">Distância da câmera<small>Mais longe mostra mais da cidade. No computador, a rodinha do mouse também muda.</small></label><div class="faixa"><input type="range" id="a-dist" min="4" max="16" step="0.5"><output id="a-dist-v" for="a-dist"></output></div></div>
+        <div><label for="a-fov">Campo de visão<small>Quanto do mundo cabe na tela. Mais aberto dá mais noção de velocidade.</small></label><div class="faixa"><input type="range" id="a-fov" min="60" max="110" step="1"><output id="a-fov-v" for="a-fov"></output></div></div>
+        <div><label for="a-sens">Sensibilidade do olhar</label><div class="faixa"><input type="range" id="a-sens" min="0.3" max="2.5" step="0.05"><output id="a-sens-v" for="a-sens"></output></div></div>
+        <div><label class="liga" for="a-inv"><span>Inverter o olhar pra cima e pra baixo</span><input type="checkbox" id="a-inv"></label></div>
+        <div><label class="liga" for="a-bal"><span>Balanço da cabeça andando<small>Desliga se der enjoo.</small></span><input type="checkbox" id="a-bal"></label></div>
+        <div><span class="rot">Motion blur<small>O borrão de velocidade quando o macaco voa ou vira a cabeça.</small></span><div class="seg" id="a-blur"><button data-v="0">Desligado</button><button data-v="1">Leve</button><button data-v="2">Forte</button></div></div>
+        <div><span class="rot">Qualidade<small>Na automática, o jogo baixa a resolução sozinho se travar.</small></span><div class="seg" id="a-qual"><button data-v="auto">Automática</button><button data-v="leve">Leve</button><button data-v="media">Média</button><button data-v="bonita">Bonita</button></div></div>
+      </div>
+      <button id="b-aj-ok" class="bp">Pronto</button>
+    </div>
+  </section>
+
   <section id="fim" class="tela escura" hidden>
-    <div class="cartaz fim">
-      <p class="sobre" id="f-sobre">O parque fechou</p>
+    <div class="cartaz">
+      <p class="sobre" id="f-sobre">O dia acabou</p>
       <h2 id="f-titulo">Mão Leve</h2>
-      <p class="prej"><small>Prejuízo no Arthur Thomas</small><b id="f-total">R$ 0</b></p>
+      <p class="prej"><small>Prejuízo causado em Londrina</small><b id="f-total">R$ 0</b></p>
       <ul id="f-lista"></ul>
       <p id="f-extra"></p>
       <img id="f-ficha" alt="A ficha de procurado do macaco">
       <div class="bts"><button id="b-salvar" class="bs">Salvar a ficha</button><button id="b-copiar" class="bs">Copiar o placar</button></div>
-      <button id="b-denovo" class="bp">Jogar de novo</button>
-      <p class="nota">No Arthur Thomas de verdade: não dá comida pro macaco. Faz mal pra ele.</p>
+      <button id="b-denovo" class="bp">Outro dia</button>
+      <p class="nota">Macaco-prego de verdade não come pastel: não dá comida pra ele. Faz mal.</p>
     </div>
   </section>
 
-  <div id="carrega"><div><div class="t">Mão Leve</div><p id="c-txt">Plantando os ipês…</p><div class="barra"><span id="c-barra"></span></div></div></div>
+  <div id="carrega"><div><div class="t">Mão Leve</div><p id="c-txt">Asfaltando as ruas…</p><div class="barra"><span id="c-barra"></span></div></div></div>
 </div>

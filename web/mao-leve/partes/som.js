@@ -47,7 +47,7 @@ const Som = {
   },
   ok() { return this.ac && this.ligado; },
   // --- os efeitos ---
-  pega() { if (!this.ok()) return; const t = this.ac.currentTime; this.barulho(t, 0.05, 0.5, 'bandpass', 900, 1.4); this.osc('sine', 190, t, 0.09, 0.4).frequency.exponentialRampToValueAtTime(110, t + 0.08); this.barulho(t + 0.02, 0.16, 0.08, 'bandpass', 380, 9); },
+  pega(v = 1) { if (!this.ok()) return; const t = this.ac.currentTime; this.barulho(t, 0.05, 0.5, 'bandpass', 900, 1.4); this.osc('sine', 190, t, 0.09, 0.4).frequency.exponentialRampToValueAtTime(110, t + 0.08); this.barulho(t + 0.02, 0.16, 0.08, 'bandpass', 380, 9); },
   solta(v) { if (!this.ok()) return; const t = this.ac.currentTime, f = this.barulho(t, 0.32, clamp(v / 16, 0.05, 0.5), 'bandpass', 500, 1.2); f.frequency.exponentialRampToValueAtTime(2200, t + 0.3); },
   tagarela(n = 4) { if (!this.ok()) return; const t = this.ac.currentTime; for (let i = 0; i < n; i++) { const o = this.osc('triangle', 1300 + Math.random() * 700, t + i * 0.07, 0.06, 0.18); o.frequency.exponentialRampToValueAtTime(2400 + Math.random() * 500, t + i * 0.07 + 0.05); } },
   rouba(seq) {
@@ -84,6 +84,23 @@ const Som = {
   guarda(i) { if (!this.ok()) return; const t = this.ac.currentTime, esc = ['C5', 'E5', 'G5', 'C5', 'E5', 'G5', 'D5', 'G5']; this.toca(this.cordas[esc[i % esc.length]], t, 0.5, this.sfx, i >= esc.length ? 2 : 1); },
   festa() { if (!this.ok()) return; const t = this.ac.currentTime; ['C5', 'E5', 'G5'].forEach((k, i) => this.toca(this.cordas[k], t + i * 0.02, 0.4)); this.tagarela(6); },
   sino() { if (!this.ok()) return; const t = this.ac.currentTime; [1, 2.76, 5.4, 8.9].forEach((m, i) => this.osc('sine', 440 * m, t, 2.6 - i * 0.4, 0.22 / (i + 1))); },
+  // --- os sons da cidade (v2: primeira pessoa) ---
+  pulo() { if (!this.ok()) return; const t = this.ac.currentTime; this.barulho(t, 0.06, 0.12, 'lowpass', 900, 0.6); const o = this.osc('triangle', 900, t, 0.05, 0.06); o.frequency.exponentialRampToValueAtTime(1500, t + 0.05); },
+  pisada(v) { if (!this.ok() || this.ultPasso > this.ac.currentTime - 0.09) return; this.ultPasso = this.ac.currentTime; this.barulho(this.ac.currentTime, 0.03, 0.05 + v * 0.1, 'lowpass', 700 + Math.random() * 500, 0.7); },
+  argola(i) { if (!this.ok()) return; const t = this.ac.currentTime, esc = ['C5', 'D5', 'E5', 'G5', 'A4', 'C5', 'D5', 'E5', 'G5', 'G5']; this.toca(this.cordas[esc[i % esc.length]], t, 0.5, this.sfx, i >= esc.length ? 2 : 1); this.osc('sine', 1320, t, 0.12, 0.08); },
+  falha() { if (!this.ok()) return; const t = this.ac.currentTime; ['E4', 'D4', 'C4'].forEach((k, i) => this.toca(this.cordas[k], t + i * 0.16, 0.45, this.sfx, 0.5)); },
+  buzina() { if (!this.ok() || (this.ultBuz || 0) > this.ac.currentTime - 1.2) return; this.ultBuz = this.ac.currentTime; const t = this.ac.currentTime; [370, 466].forEach(f => this.osc('square', f, t, 0.32, 0.05)); },
+  // o vento no ouvido quando ele voa rápido: um ruído que abre com a velocidade
+  vento(v) {
+    if (!this.ac) return;
+    if (!this.vg) {
+      const s = this.ac.createBufferSource(); s.buffer = this.ruido; s.loop = true;
+      this.vf = this.ac.createBiquadFilter(); this.vf.type = 'bandpass'; this.vf.Q.value = 0.8; this.vf.frequency.value = 400;
+      this.vg = this.ac.createGain(); this.vg.gain.value = 0; s.connect(this.vf); this.vf.connect(this.vg); this.vg.connect(this.sfx); s.start();
+    }
+    const k = clamp((v - 7) / 24, 0, 1), t = this.ac.currentTime;
+    this.vg.gain.setTargetAtTime(this.ligado ? k * k * 0.32 : 0, t, 0.12); this.vf.frequency.setTargetAtTime(300 + k * 1500, t, 0.12);
+  },
   // --- a música: um chorinho em 2/4, dó maior, com o pandeiro e a baixaria do violão ---
   musicaLiga() {
     if (this.tick) return;

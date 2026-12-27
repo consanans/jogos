@@ -6,9 +6,9 @@
 const MISTURA = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
 const MISTURA_SOMA = { ...MISTURA, blendDst: THREE.OneFactor };
 
-const PART_U = { uTempo: { value: 0 }, uCamX: { value: 0 }, uPx: { value: 600 }, uCorSol: { value: new THREE.Color(1, 0.8, 0.6) }, uSol: { value: new THREE.Vector3(0, 1, 0) }, uNoite: { value: 0 }, uAmb: { value: new THREE.Color(0.4, 0.4, 0.5) } };
+const PART_U = { uTempo: { value: 0 }, uPx: { value: 600 }, uCorSol: { value: new THREE.Color(1, 0.8, 0.6) }, uSol: { value: new THREE.Vector3(0, 1, 0) }, uNoite: { value: 0 }, uAmb: { value: new THREE.Color(0.4, 0.4, 0.5) } };
 
-// pétalas de ipê, jacarandá e flamboyant caindo das copas, num tapete de 60 m que anda com a câmera
+// pétalas de ipê, jacarandá e flamboyant caindo, numa caixa de 56 m que anda com a câmera (a cidade é toda arborizada)
 function petalas(n) {
   const g = new THREE.BufferGeometry(), s = new Float32Array(n * 4), r = rng(321);
   for (let i = 0; i < n; i++) { s[i * 4] = r(); s[i * 4 + 1] = r(); s[i * 4 + 2] = r(); s[i * 4 + 3] = r(); }
@@ -17,22 +17,20 @@ function petalas(n) {
   const m = new THREE.ShaderMaterial({
     uniforms: PART_U, transparent: true, depthWrite: false, ...MISTURA,
     vertexShader: /* glsl */`
-      attribute vec4 aS; uniform float uTempo, uCamX, uPx; varying float vAng, vA, vK; varying vec2 vEsc;
+      attribute vec4 aS; uniform float uTempo, uPx; varying float vAng, vA, vK; varying vec2 vEsc;
+      float envolve(float v, float c, float L){ return c + mod(v - c + L * 0.5, L) - L * 0.5; }
       void main(){
-        float T = 7.0 + aS.w * 5.0, ph = fract(uTempo / T + aS.z);
-        float faixa = 64.0, x0 = aS.x * faixa;
-        float x = uCamX + mod(x0 - uCamX + faixa * 0.5, faixa) - faixa * 0.5;
-        float z = -4.6 + aS.y * 5.6;
-        float y = 10.5 - ph * 11.0;
-        x += sin(uTempo * 0.9 + aS.z * 20.0) * 0.55 + ph * 2.6;
-        z += cos(uTempo * 0.7 + aS.x * 13.0) * 0.35;
+        float T = 9.0 + aS.w * 6.0, ph = fract(uTempo / T + aS.z), L = 56.0;
+        float x = envolve(aS.x * L + ph * 3.0 + sin(uTempo * 0.9 + aS.z * 20.0) * 0.6, cameraPosition.x, L);
+        float z = envolve(aS.y * L + cos(uTempo * 0.7 + aS.x * 13.0) * 0.5, cameraPosition.z, L);
+        float y = cameraPosition.y + 9.0 - ph * 14.0;
         vAng = uTempo * (1.4 + aS.w * 2.2) + aS.z * 6.28;
-        vA = smoothstep(0.0, 0.06, ph) * smoothstep(1.0, 0.93, ph) * step(12.0, x) * step(x, 299.0) * step(0.0, y);
+        vA = smoothstep(0.0, 0.06, ph) * smoothstep(1.0, 0.9, ph) * step(0.05, y);
         vK = aS.w;
         vEsc = vec2(1.0, 0.35 + 0.65 * abs(sin(vAng * 0.7)));   // a pétala vira e fica fina de lado
         vec4 mv = modelViewMatrix * vec4(x, max(y, 0.02), z, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = uPx * 0.11 / -mv.z;
+        gl_PointSize = min(uPx * 0.09 / -mv.z, 40.0);
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uCorSol, uAmb; varying float vAng, vA, vK; varying vec2 vEsc;
@@ -59,17 +57,19 @@ function poeira(n) {
   const m = new THREE.ShaderMaterial({
     uniforms: PART_U, transparent: true, depthWrite: false, ...MISTURA_SOMA,
     vertexShader: /* glsl */`
-      attribute vec4 aS; uniform float uTempo, uCamX, uPx; uniform vec3 uSol; varying float vB;
+      attribute vec4 aS; uniform float uTempo, uPx; uniform vec3 uSol; varying float vB;
+      float envolve(float v, float c, float L){ return c + mod(v - c + L * 0.5, L) - L * 0.5; }
       void main(){
-        float faixa = 40.0;
-        float x = uCamX + mod(aS.x * faixa - uCamX + faixa * 0.5, faixa) - faixa * 0.5 + sin(uTempo * 0.21 + aS.y * 30.0) * 1.2;
-        vec3 p = vec3(x, 0.4 + aS.y * 7.0 + sin(uTempo * 0.33 + aS.z * 40.0) * 0.6, -3.5 + aS.z * 8.0);
+        float L = 30.0;
+        vec3 p = vec3(envolve(aS.x * L + sin(uTempo * 0.21 + aS.y * 30.0) * 1.2, cameraPosition.x, L),
+                      envolve(aS.y * 14.0 + sin(uTempo * 0.33 + aS.z * 40.0) * 0.6, cameraPosition.y, 14.0),
+                      envolve(aS.z * L + cos(uTempo * 0.27 + aS.x * 20.0) * 1.2, cameraPosition.z, L));
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         vec3 v = normalize(p - cameraPosition);
         float mu = max(dot(v, uSol), 0.0);
-        vB = (0.15 + pow(mu, 6.0) * 2.2) * (0.5 + 0.5 * sin(uTempo * (1.0 + aS.w * 3.0) + aS.w * 50.0));
+        vB = (0.15 + pow(mu, 6.0) * 2.2) * (0.5 + 0.5 * sin(uTempo * (1.0 + aS.w * 3.0) + aS.w * 50.0)) * step(0.1, p.y);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = max(uPx * 0.03 / -mv.z, 1.5);
+        gl_PointSize = clamp(uPx * 0.03 / -mv.z, 1.5, 12.0);
       }`,
     fragmentShader: /* glsl */`
       uniform vec3 uCorSol; uniform float uNoite; varying float vB;
@@ -79,7 +79,7 @@ function poeira(n) {
   return p;
 }
 
-// vagalumes: acendem quando o sol vai embora, voando baixo no capim
+// vagalumes: acendem quando o sol vai embora, voando baixo (perto do chão e das copas)
 function vagalumes(n) {
   const g = new THREE.BufferGeometry(), s = new Float32Array(n * 4), r = rng(987);
   for (let i = 0; i < n * 4; i++) s[i] = r();
@@ -88,16 +88,18 @@ function vagalumes(n) {
   const m = new THREE.ShaderMaterial({
     uniforms: PART_U, transparent: true, depthWrite: false, ...MISTURA_SOMA,
     vertexShader: /* glsl */`
-      attribute vec4 aS; uniform float uTempo, uCamX, uPx; varying float vB;
+      attribute vec4 aS; uniform float uTempo, uPx; varying float vB;
+      float envolve(float v, float c, float L){ return c + mod(v - c + L * 0.5, L) - L * 0.5; }
       void main(){
-        float faixa = 50.0, t = uTempo * (0.25 + aS.w * 0.3);
-        float x = uCamX + mod(aS.x * faixa - uCamX + faixa * 0.5, faixa) - faixa * 0.5 + sin(t + aS.y * 9.0) * 1.6;
-        vec3 p = vec3(x, 0.25 + aS.y * 2.4 + sin(t * 1.7 + aS.z * 7.0) * 0.4, -7.0 + aS.z * 10.0 + cos(t * 1.3) * 0.8);
+        float L = 44.0, t = uTempo * (0.25 + aS.w * 0.3);
+        vec3 p = vec3(envolve(aS.x * L + sin(t + aS.y * 9.0) * 1.6, cameraPosition.x, L),
+                      0.3 + aS.y * 3.2 + sin(t * 1.7 + aS.z * 7.0) * 0.4,
+                      envolve(aS.z * L + cos(t * 1.3) * 1.6, cameraPosition.z, L));
         float ciclo = fract(uTempo * (0.18 + aS.w * 0.15) + aS.x * 7.0);
         vB = smoothstep(0.0, 0.08, ciclo) * smoothstep(0.32, 0.12, ciclo);
         vec4 mv = modelViewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mv;
-        gl_PointSize = max(uPx * 0.16 / -mv.z, 2.0);
+        gl_PointSize = clamp(uPx * 0.12 / -mv.z, 2.0, 24.0);
       }`,
     fragmentShader: /* glsl */`
       uniform float uNoite; varying float vB;
@@ -128,7 +130,7 @@ class Estouros {
           float idade = uTempo - aI.x;
           vA = (idade < 0.0 || idade > aI.y) ? 0.0 : 1.0 - smoothstep(aI.y * 0.6, aI.y, idade);
           vec3 p = position + aV * idade + vec3(0.0, -0.5 * aI.w, 0.0) * idade * idade;
-          p.y = max(p.y, 0.03);
+          p.y = max(p.y, aI.w > 0.0 ? 0.03 : -99.0);
           vC = aC; vF = fract(aC.w); vAng = idade * 6.0 + aI.z * 40.0;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
