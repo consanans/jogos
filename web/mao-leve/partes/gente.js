@@ -1,0 +1,322 @@
+// ===== o macaco, o povo, o Seu Juca e as tralhas: tudo montado de peça, sem modelo baixado =====
+// O macaco é um esqueleto de grupos (corpo, cabeça, braços de dois pedaços, pernas, rabo de oito gomos)
+// e a pose de cada quadro é calculada: pendurado, voando, correndo no chão, sentado, preso na rede.
+let MAT = null;   // os materiais do povo, feitos uma vez (dependem das texturas)
+function matsGente(T) {
+  const pelo = (cor, brilho) => {
+    const m = new THREE.MeshPhysicalMaterial({ map: T.pelo.map, normalMap: T.pelo.normalMap, roughnessMap: T.pelo.orm, color: new THREE.Color(cor), roughness: 1, sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color(brilho) });
+    m.normalScale.set(0.9, 0.9);
+    return m;
+  };
+  const tecido = cor => { const m = new THREE.MeshStandardMaterial({ map: T.tecido.map, normalMap: T.tecido.normalMap, roughnessMap: T.tecido.orm, color: new THREE.Color(cor), roughness: 1 }); m.normalScale.set(0.5, 0.5); return m; };
+  const pele = cor => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color('#FFD6C0'), sheenRoughness: 0.6 });
+  MAT = {
+    pelo: pelo('#6E4428', '#D9A070'), peloEsc: pelo('#2C1A12', '#8A6048'), peloClaro: pelo('#E8C79A', '#FFF0D8'), peloGris: pelo('#9C8A80', '#F0E6E0'),
+    cara: pele('#E3B58C'), mao: pele('#3A2418'),
+    olho: new THREE.MeshPhysicalMaterial({ color: '#120A08', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    brilho: new THREE.MeshBasicMaterial({ color: '#FFFFFF' }),
+    tecido, pele,
+    cabelo: cor => new THREE.MeshStandardMaterial({ color: new THREE.Color(cor), roughness: 0.65, normalMap: T.pelo.normalMap }),
+    metal: (cor, r = 0.3) => new THREE.MeshStandardMaterial({ color: new THREE.Color(cor), metalness: 1, roughness: r, roughnessMap: T.metal.orm }),
+    plastico: (cor, r = 0.35) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: r, clearcoat: 0.6, clearcoatRoughness: 0.3 }),
+    comida: (cor, r = 0.55) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: r, sheen: 0.3, sheenColor: new THREE.Color('#FFE2B0'), normalMap: T.terra.normalMap }),
+    tela: () => new THREE.MeshStandardMaterial({ color: '#0A0A10', roughness: 0.15, metalness: 0.1, emissive: new THREE.Color('#FFFFFF'), emissiveIntensity: 0.9 }),
+    rede: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.strokeStyle = '#fff'; x.lineWidth = 4; for (let i = 0; i <= 64; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(64, i); x.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 3); return new THREE.MeshStandardMaterial({ color: '#F3E7D6', alphaMap: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }); })(),
+  };
+}
+const malha = (g, m, sombra = true) => { const o = new THREE.Mesh(g, m); o.castShadow = sombra; o.receiveShadow = true; return o; };
+const bola = (r, w = 16, h = 12) => new THREE.SphereGeometry(r, w, h);
+const capsula = (r, L) => new THREE.CapsuleGeometry(r, L, 4, 10);
+// um osso: um grupo na junta com a peça pendurada pra baixo (rodar o grupo dobra a junta)
+function osso(L, r, mat) { const g = new THREE.Group(); const p = malha(capsula(r, L), mat); p.position.y = -L / 2; g.add(p); g.peca = p; return g; }
+
+// ---------- o macaco-prego ----------
+// Escala de jogo: um prego de verdade tem uns 45 cm de corpo; aqui ele tem uns 80 cm pra ler na tela do celular
+function fazMacaco(o = {}) {
+  const raiz = new THREE.Group();          // fica no centro do corpo
+  raiz.rotation.order = 'ZYX';            // a rolagem (z) é no plano da tela, depois de virar de lado (y)
+  const corpo = new THREE.Group(); raiz.add(corpo);
+  // o macaco do jogador ganha cópias marcadas dos materiais (alfa 0: o motion blur não borra ele)
+  const mm = x => o.marca ? marcaPersonagem(x.clone()) : x;
+  const pelo = mm(o.pelo || MAT.pelo), esc = mm(o.esc || MAT.peloEsc), claro = mm(o.claro || MAT.peloClaro);
+  const C = { cara: mm(MAT.cara), mao: mm(MAT.mao), olho: mm(MAT.olho), brilho: mm(MAT.brilho), gris: mm(MAT.peloGris) };
+  const tronco = malha(bola(0.2, 18, 14), pelo); tronco.scale.set(1, 1.32, 0.92); corpo.add(tronco);
+  const peito = malha(bola(0.14, 14, 10), claro); peito.scale.set(1, 1.3, 0.6); peito.position.set(0, 0.06, 0.12); corpo.add(peito);
+  // a cabeça, com o "boné" escuro de pelo e os dois topetes que dão o nome de prego
+  const pesc = new THREE.Group(); pesc.position.set(0, 0.25, 0.02); corpo.add(pesc);
+  const cab = malha(bola(0.155, 20, 16), pelo); cab.position.y = 0.13; pesc.add(cab);
+  const cara = malha(bola(0.122, 20, 14), C.cara); cara.scale.set(1, 1.02, 0.72); cara.position.set(0, 0.11, 0.075); pesc.add(cara);
+  const bone = malha(new THREE.SphereGeometry(0.16, 20, 12, 0, TAU, 0, Math.PI * 0.42), esc); bone.position.set(0, 0.145, -0.005); bone.rotation.x = -0.25; pesc.add(bone);
+  [-1, 1].forEach(s => { const t = malha(new THREE.ConeGeometry(0.045, 0.11, 8), esc); t.position.set(s * 0.06, 0.3, 0.0); t.rotation.z = -s * 0.35; pesc.add(t); });
+  const fucinho = malha(bola(0.06, 14, 10), C.cara); fucinho.scale.set(1.15, 0.8, 0.9); fucinho.position.set(0, 0.06, 0.16); pesc.add(fucinho);
+  const boca = malha(new THREE.TorusGeometry(0.03, 0.007, 6, 14, Math.PI), C.mao, false); boca.position.set(0, 0.045, 0.205); boca.rotation.z = Math.PI; pesc.add(boca);
+  [-1, 1].forEach(s => {
+    const ol = malha(bola(0.026, 12, 10), C.olho, false); ol.position.set(s * 0.048, 0.135, 0.165); pesc.add(ol);
+    const b = new THREE.Mesh(bola(0.008, 6, 4), C.brilho); b.position.set(s * 0.048 + 0.008, 0.145, 0.188); pesc.add(b);
+    const or = malha(bola(0.04, 10, 8), C.cara); or.scale.set(0.5, 1, 1); or.position.set(s * 0.15, 0.13, -0.01); pesc.add(or);
+  });
+  // braços e pernas: ombro → cotovelo → mão; quadril → joelho → pé
+  const membro = (x, y, L1, L2, r, mt, pe) => {
+    const a = osso(L1, r, mt); a.position.set(x, y, 0); corpo.add(a);
+    const b = osso(L2, r * 0.85, mt); b.position.y = -L1; a.add(b);
+    const m = malha(bola(r * 1.35, 10, 8), C.mao); m.position.y = -L2; m.scale.set(1, pe ? 0.7 : 1, pe ? 1.6 : 1); if (pe) m.position.z = 0.03; b.add(m);
+    return { a, b, m };
+  };
+  const bE = membro(-0.16, 0.12, 0.2, 0.19, 0.045, pelo), bD = membro(0.16, 0.12, 0.2, 0.19, 0.045, pelo);
+  const pE = membro(-0.1, -0.2, 0.17, 0.17, 0.05, pelo, true), pD = membro(0.1, -0.2, 0.17, 0.17, 0.05, pelo, true);
+  // o rabo: gomos encadeados, cada um vira um pouco, e o conjunto enrola na ponta (o prego enrola o rabo)
+  const rabo = []; let pai = corpo;
+  for (let i = 0; i < 9; i++) {
+    const g = new THREE.Group(); g.position.set(0, i === 0 ? -0.22 : 0.085, i === 0 ? -0.14 : 0);
+    const s = malha(capsula(0.038 - i * 0.0025, 0.07), i > 6 ? esc : pelo); s.position.y = 0.04; g.add(s);
+    pai.add(g); rabo.push(g); pai = g;
+  }
+  if (o.barba) { const b = malha(bola(0.09, 12, 10), C.gris); b.scale.set(1.1, 1.2, 0.7); b.position.set(0, 0.0, 0.13); pesc.add(b); }
+  // a pilha de tralha nas costas
+  const costas = new THREE.Group(); costas.position.set(0, 0.06, -0.2); corpo.add(costas);
+  raiz.userData = { corpo, pesc, cab, bE, bD, pE, pD, rabo, costas, boca };
+  return raiz;
+}
+// pose do macaco: estado e quanto tempo, a direção que ele olha, o ângulo do corpo
+function poseMacaco(m3, s, t) {
+  const U = m3.userData;
+  const f = s.dir;
+  const lerpR = (o, x, y, z, k = 0.35) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.y += (y - o.rotation.y) * k; o.rotation.z += (z - o.rotation.z) * k; };
+  // vira de perfil pra onde vai, puxando um pouco pra câmera (pra ver a cara)
+  const yaw = f > 0 ? 0.9 : -0.9;
+  m3.rotation.y += (yaw - m3.rotation.y) * 0.2;
+  let rx = 0, rz = 0;
+  const balanço = Math.sin(t * 9);
+  if (s.estado === 'pendurado') {
+    // o corpo segue a corda: o braço de cima aponta pro ponto onde o cipó tá preso
+    const ang = Math.atan2(s.ax - s.x, s.ay - s.y);
+    rz = -ang;
+    const mao = f > 0 ? U.bD : U.bE, outra = f > 0 ? U.bE : U.bD;
+    lerpR(mao.a, 0, 0, Math.PI * (f > 0 ? 1 : -1) * 0.98, 0.5); lerpR(mao.b, 0, 0, 0, 0.5);
+    lerpR(outra.a, 0.6, 0, (f > 0 ? -1 : 1) * (1.2 + Math.sin(t * 3) * 0.3)); lerpR(outra.b, 0, 0, (f > 0 ? -1 : 1) * 0.6);
+    const vel = s.vt;
+    lerpR(U.pE.a, clamp(-vel * 0.05, -0.8, 0.8), 0, 0.25); lerpR(U.pD.a, clamp(-vel * 0.05, -0.8, 0.8) + 0.3, 0, -0.25);
+    lerpR(U.pE.b, -0.5, 0, 0); lerpR(U.pD.b, -0.7, 0, 0);
+  } else if (s.estado === 'voando') {
+    // braço aberto, perna esticada pra trás, o corpo deita no sentido do voo
+    rz = clamp(-s.vx * 0.03 * f, -0.9, 0.9) * f;
+    rx = clamp(s.vy * 0.03, -0.6, 0.6);
+    if (s.giro) rz += s.giro;
+    lerpR(U.bE.a, -0.4, 0, -2.3 + Math.sin(t * 14) * 0.15); lerpR(U.bD.a, -0.4, 0, 2.3 - Math.sin(t * 14) * 0.15);
+    lerpR(U.bE.b, 0, 0, -0.3); lerpR(U.bD.b, 0, 0, 0.3);
+    lerpR(U.pE.a, 0.9, 0, 0.4); lerpR(U.pD.a, 0.6, 0, -0.4); lerpR(U.pE.b, -1.1, 0, 0); lerpR(U.pD.b, -0.9, 0, 0);
+  } else if (s.estado === 'chao') {
+    // corre de quatro: o corpo deita e as patas trocam
+    rx = 1.15; const c = Math.sin(t * 16);
+    lerpR(U.bE.a, -0.9 + c * 0.7, 0, 0, 0.6); lerpR(U.bD.a, -0.9 - c * 0.7, 0, 0, 0.6);
+    lerpR(U.bE.b, -0.3, 0, 0, 0.6); lerpR(U.bD.b, -0.3, 0, 0, 0.6);
+    lerpR(U.pE.a, -1.0 - c * 0.7, 0, 0, 0.6); lerpR(U.pD.a, -1.0 + c * 0.7, 0, 0, 0.6);
+    lerpR(U.pE.b, 0.6, 0, 0, 0.6); lerpR(U.pD.b, 0.6, 0, 0, 0.6);
+  } else if (s.estado === 'sentado') {
+    lerpR(U.bE.a, 0.6, 0, -0.3); lerpR(U.bD.a, -0.2 + Math.sin(t * 2) * 0.3, 0, 0.5 + Math.sin(t * 6) * 0.1);
+    lerpR(U.bE.b, -1.2, 0, 0); lerpR(U.bD.b, -1.6, 0, 0);
+    lerpR(U.pE.a, -1.5, 0, 0.3); lerpR(U.pD.a, -1.5, 0, -0.3); lerpR(U.pE.b, 1.4, 0, 0); lerpR(U.pD.b, 1.4, 0, 0);
+  } else if (s.estado === 'preso') {
+    rz = Math.sin(t * 20) * 0.25;
+    lerpR(U.bE.a, 0, 0, -2.6 + balanço * 0.5, 0.6); lerpR(U.bD.a, 0, 0, 2.6 - balanço * 0.5, 0.6);
+    lerpR(U.pE.a, 0.4 + balanço * 0.4, 0, 0.3, 0.6); lerpR(U.pD.a, 0.4 - balanço * 0.4, 0, -0.3, 0.6);
+  }
+  U.corpo.rotation.x += (rx - U.corpo.rotation.x) * 0.3;
+  const alvoZ = rz;
+  // o corpo roda em torno do eixo da tela (z do mundo); como a raiz tá virada de lado, roda a raiz
+  m3.rotation.z += (alvoZ - m3.rotation.z) * 0.35;
+  // cabeça olhando pra frente, rabo que ondula e enrola na ponta
+  U.pesc.rotation.x = -U.corpo.rotation.x * 0.7 + Math.sin(t * 2.3) * 0.05;
+  U.rabo.forEach((g, i) => {
+    const enrola = s.estado === 'sentado' ? 0.35 : 0.18 + i * 0.03;
+    g.rotation.x = (i === 0 ? -1.9 : -enrola) + Math.sin(t * 4 - i * 0.6) * 0.12 * (1 + (s.estado === 'voando' ? 1.5 : 0));
+    g.rotation.z = Math.sin(t * 3 - i * 0.5) * 0.08;
+  });
+  // a boca: abre num sorriso quando ele pega alguma coisa
+  U.boca.scale.setScalar(s.sorri > 0 ? 1.6 : 1);
+}
+
+// ---------- as tralhas que o povo carrega ----------
+const ITENS = {
+  pastel:    { nome: 'pastel', pede: 'um pastel', plural: 'pastéis', valor: 9, peso: 1 },
+  coxinha:   { nome: 'coxinha', pede: 'uma coxinha', plural: 'coxinhas', valor: 7, peso: 1 },
+  pipoca:    { nome: 'pipoca', pede: 'uma pipoca', plural: 'pipocas', valor: 8, peso: 1 },
+  sorvete:   { nome: 'sorvete', pede: 'um sorvete', plural: 'sorvetes', valor: 12, peso: 1 },
+  banana:    { nome: 'cacho de banana', pede: 'um cacho de banana', plural: 'cachos de banana', valor: 7, peso: 2 },
+  marmita:   { nome: 'marmita', pede: 'uma marmita', plural: 'marmitas', valor: 25, peso: 3 },
+  bone:      { nome: 'boné', pede: 'um boné', plural: 'bonés', valor: 70, peso: 1 },
+  oculos:    { nome: 'óculos escuros', pede: 'uns óculos escuros', plural: 'óculos escuros', valor: 180, peso: 1 },
+  chave:     { nome: 'chave do carro', pede: 'uma chave de carro', plural: 'chaves de carro', valor: 450, peso: 1 },
+  celular:   { nome: 'celular', pede: 'um celular', plural: 'celulares', valor: 1300, peso: 1 },
+  selfie:    { nome: 'celular da selfie', pede: 'um celular', plural: 'celulares da selfie', valor: 1500, peso: 1 },
+  live:      { nome: 'celular da live', pede: 'um celular', plural: 'celulares da live', valor: 2100, peso: 1 },
+  dentadura: { nome: 'dentadura do Seu Bené', pede: 'uma dentadura', plural: 'dentaduras', valor: 1800, peso: 1 },
+};
+function fazItem(k) {
+  const g = new THREE.Group();
+  const add = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const o = malha(geo, mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); g.add(o); return o; };
+  if (k === 'pastel') {
+    // meia-lua frita, com a beira apertada no garfo
+    const geo = new THREE.CylinderGeometry(0.11, 0.11, 0.035, 20, 1, false, 0, Math.PI);
+    const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z); if (r > 0.1) { const a = Math.atan2(z, x); p.setY(i, p.getY(i) * (1 + Math.sin(a * 22) * 0.4)); } else p.setY(i, p.getY(i) * 1.3); }
+    geo.computeVertexNormals();
+    add(geo, MAT.comida('#E3A646', 0.42), 0, 0, 0, Math.PI / 2, 0, 0);
+  } else if (k === 'coxinha') {
+    const pts = []; for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(Math.sin(t * Math.PI) * 0.06 * (1 - t * 0.55) + 0.002, t * 0.14 - 0.07)); }
+    add(new THREE.LatheGeometry(pts, 16), MAT.comida('#C47A30', 0.7));
+  } else if (k === 'pipoca') {
+    const t = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 32; const x = c.getContext('2d'); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#FFF3E3' : '#E8323A'; x.fillRect(i * 8, 0, 8, 32); } const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx; })();
+    add(new THREE.CylinderGeometry(0.06, 0.045, 0.14, 12, 1, true), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, side: THREE.DoubleSide }));
+    const pm = MAT.comida('#FFF1D6', 0.8);
+    for (let i = 0; i < 9; i++) add(bola(0.022, 6, 5), pm, (Math.random() - 0.5) * 0.08, 0.075 + Math.random() * 0.03, (Math.random() - 0.5) * 0.08);
+  } else if (k === 'sorvete') {
+    add(new THREE.ConeGeometry(0.04, 0.13, 12), MAT.comida('#C88A44', 0.7), 0, -0.04, 0, Math.PI, 0, 0);
+    add(bola(0.048, 14, 10), MAT.plastico('#FF8FB8', 0.25), 0, 0.045, 0);
+  } else if (k === 'banana') {
+    const am = MAT.plastico('#F5C20E', 0.5);
+    for (let i = 0; i < 4; i++) { const pts = curva([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.06 + i * 0.01, 0.05, (i - 1.5) * 0.03), new THREE.Vector3(0.1, 0.13, (i - 1.5) * 0.04)], 8); g.add(malha(tubo(pts, pts.map((_, j) => 0.022 * Math.sin((j + 1) / 10 * Math.PI) + 0.006), 7), am)); }
+    add(bola(0.025, 8, 6), MAT.comida('#5A3A1E', 0.8), 0, 0, 0);
+  } else if (k === 'marmita') {
+    const mt = MAT.metal('#D9D4CC', 0.32);
+    add(new THREE.BoxGeometry(0.2, 0.07, 0.14), mt); add(new THREE.BoxGeometry(0.205, 0.015, 0.145), mt, 0, 0.042, 0);
+  } else if (k === 'bone') {
+    const vm = MAT.tecido('#D8323A');
+    add(new THREE.SphereGeometry(0.1, 16, 8, 0, TAU, 0, Math.PI / 2), vm);
+    const aba = add(new THREE.CylinderGeometry(0.09, 0.09, 0.01, 16, 1, false, -Math.PI / 2, Math.PI), vm, 0, 0.005, 0.06);
+    aba.scale.set(1, 1, 1.1);
+  } else if (k === 'oculos') {
+    const ar = MAT.metal('#222026', 0.35), lente = new THREE.MeshPhysicalMaterial({ color: '#1A1218', roughness: 0.04, metalness: 0.3, clearcoat: 1 });
+    [-1, 1].forEach(s => { add(new THREE.TorusGeometry(0.03, 0.006, 6, 18), ar, s * 0.038, 0, 0); add(new THREE.CircleGeometry(0.03, 18), lente, s * 0.038, 0, 0.001); });
+    add(new THREE.BoxGeometry(0.02, 0.005, 0.005), ar, 0, 0.008, 0);
+  } else if (k === 'chave') {
+    const ou = MAT.metal('#E0B04A', 0.28);
+    add(new THREE.TorusGeometry(0.03, 0.006, 6, 18), ou, 0, 0.03, 0);
+    add(new THREE.BoxGeometry(0.018, 0.07, 0.006), MAT.metal('#C9CED6', 0.25), 0, -0.02, 0);
+    add(new THREE.BoxGeometry(0.04, 0.03, 0.015), MAT.plastico('#1B1416', 0.4), 0.04, 0.03, 0);
+  } else if (k === 'celular' || k === 'selfie' || k === 'live') {
+    const tela = MAT.tela();
+    const tx = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, k === 'live' ? '#FF4F9A' : '#6FA8E8'); gr.addColorStop(1, k === 'live' ? '#FF9A4A' : '#F5C02E'); x.fillStyle = gr; x.fillRect(0, 0, 64, 128); if (k === 'live') { x.fillStyle = '#E8323A'; x.fillRect(6, 8, 30, 14); x.fillStyle = '#fff'; x.font = '800 10px Rubik,sans-serif'; x.fillText('AO VIVO', 8, 19); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
+    tela.emissiveMap = tx;
+    add(new THREE.BoxGeometry(0.075, 0.15, 0.01), MAT.metal('#2A2A30', 0.25));
+    add(new THREE.PlaneGeometry(0.068, 0.14), tela, 0, 0, 0.0055);
+    if (k === 'selfie') add(new THREE.CylinderGeometry(0.008, 0.008, 0.9, 6), MAT.metal('#1B1416', 0.4), 0, -0.5, 0);
+  } else if (k === 'dentadura') {
+    const gengiva = MAT.plastico('#E87A9A', 0.2), dente = MAT.plastico('#FFFDF7', 0.12);
+    add(new THREE.TorusGeometry(0.045, 0.014, 8, 18, Math.PI), gengiva, 0, 0, 0, Math.PI / 2, 0, 0);
+    for (let i = 0; i < 9; i++) { const a = Math.PI * (i + 0.5) / 9; add(new THREE.BoxGeometry(0.014, 0.016, 0.01), dente, Math.cos(a) * 0.045, -0.012, Math.sin(a) * 0.045, 0, -a + Math.PI / 2, 0); }
+  }
+  g.userData.k = k;
+  return g;
+}
+
+// ---------- o povo da trilha ----------
+// cada tipo: quem é, a altura, a pressa, a roupa, o que carrega e onde, e o que grita quando perde
+const TIPOS = {
+  nene:    { nome: 'Seu Nenê', alt: 1.62, vel: 0.75, pele: '#C98E62', cab: '#E8E4DE', camisa: '#E9D6B4', calca: '#6A4A36', item: 'pastel', onde: 'mao', chapeu: true, peso: 10,
+             falas: ['Ô, meu pastel!', 'Esse macaco não tem mãe?', 'Quarenta anos vindo aqui sossegado.'] },
+  bene:    { nome: 'Seu Bené', alt: 1.6, vel: 0.65, pele: '#6B4630', cab: '#DCD6D0', camisa: '#7FA6D9', calca: '#3A3040', item: 'dentadura', onde: 'mao', peso: 0,
+             falas: ['Minha dentadura!', 'Devolve, ô bicho, que amanhã tem almoço de família!'] },
+  lari:    { nome: 'Lari', alt: 1.66, vel: 3.1, pele: '#E2B48E', cab: '#3A2418', camisa: '#FF4F9A', calca: '#2A2236', item: 'celular', onde: 'mao', rabo: true, corre: true, peso: 8,
+             falas: ['Meu celular!', 'Tava no meio do treino!', 'Volta aqui, macaco!'] },
+  kaue:    { nome: 'Kauê', alt: 1.78, vel: 1.2, pele: '#8C5A3C', cab: '#1B1416', camisa: '#F5C02E', calca: '#3D4A70', item: 'selfie', onde: 'alto', peso: 6,
+             falas: ['A selfie, cara!', 'Pelo menos ele saiu bem na foto.', 'Ô, devolve o pau de selfie!'] },
+  juninho: { nome: 'Juninho', alt: 1.12, vel: 1.15, pele: '#D8A27A', cab: '#5A3420', camisa: '#4AA8FF', calca: '#E8E0D0', item: 'sorvete', onde: 'mao', crianca: true, peso: 8,
+             falas: ['Mãe! O macaco!', 'Meu sorveteee!'] },
+  cida:    { nome: 'Dona Cida', alt: 1.55, vel: 0.9, pele: '#A86E4A', cab: '#2A1A12', camisa: '#B07CFF', calca: '#5A3A55', item: 'banana', onde: 'mao', coque: true, peso: 9,
+             falas: ['Minhas bananas!', 'Era pra vitamina!', 'Pode levar, mas devolve a sacola!'] },
+  valdir:  { nome: 'Valdir', alt: 1.74, vel: 1.35, pele: '#7A4E34', cab: '#1B1416', camisa: '#E07A3A', calca: '#2E3550', item: 'marmita', onde: 'mao', peso: 7,
+             falas: ['Meu almoço!', 'Era feijoada, macaco!', 'Hoje eu almoço o quê?'] },
+  turista: { nome: 'Tio Zé', alt: 1.75, vel: 1.05, pele: '#F0C8A8', cab: '#8A6A50', camisa: '#FF8FB8', calca: '#E8D8B8', item: 'oculos', onde: 'rosto', peso: 8,
+             falas: ['Meus óculos!', 'Paguei caro nesse óculos!', 'Não tô enxergando nada agora!'] },
+  jairo:   { nome: 'Seu Jairo', alt: 1.72, vel: 1.25, pele: '#D49A70', cab: '#5A4A40', camisa: '#3D4A70', calca: '#1F1B24', item: 'chave', onde: 'mao', barriga: true, peso: 6,
+             falas: ['A chave do carro!', 'Como é que eu vou embora agora?', 'Pelo amor de Deus, a chave!'] },
+  brenda:  { nome: 'Brenda', alt: 1.65, vel: 1.0, pele: '#B9825C', cab: '#F5C02E', camisa: '#FFF3E3', calca: '#FF4F9A', item: 'live', onde: 'peito', rabo: true, peso: 4,
+             falas: ['Gente, o macaco entrou na live!', 'Bateu mil pessoas assistindo!', 'Ele levou a live inteira!'] },
+  gabi:    { nome: 'Gabi', alt: 1.58, vel: 1.15, pele: '#E8BC98', cab: '#7A3A22', camisa: '#FFC93C', calca: '#3A2340', item: 'pipoca', onde: 'mao', peso: 8,
+             falas: ['Minha pipoca!', 'Ele comeu tudo na minha cara!'] },
+  biel:    { nome: 'Biel', alt: 1.76, vel: 1.4, pele: '#5E3B28', cab: '#1B1416', camisa: '#1F1B24', calca: '#5A6A8A', item: 'bone', onde: 'cabeca', peso: 8,
+             falas: ['Meu boné!', 'Era edição limitada!', 'Ele ficou melhor que eu com ele.'] },
+  tonhao:  { nome: 'Tonhão', alt: 1.82, vel: 1.2, pele: '#9A6444', cab: '#2A1A12', camisa: '#E8323A', calca: '#2A2236', item: 'coxinha', onde: 'mao', barriga: true, peso: 9,
+             falas: ['Minha coxinha!', 'Ô loco, nem deu tempo de morder.'] },
+};
+function fazPessoa(tp) {
+  const T = TIPOS[tp], k = T.alt / 1.7, g = new THREE.Group();
+  const pele = MAT.pele(T.pele), camisa = MAT.tecido(T.camisa), calca = MAT.tecido(T.calca), cab = MAT.cabelo(T.cab);
+  const quadril = 0.92 * k, ombro = 1.42 * k;
+  const pernas = [-1, 1].map(s => { const p = osso(0.46 * k, 0.07 * k, calca); p.position.set(s * 0.1 * k, quadril, 0); const c = osso(0.44 * k, 0.06 * k, calca); c.position.y = -0.46 * k; p.add(c); const pe = malha(new THREE.BoxGeometry(0.1 * k, 0.07 * k, 0.24 * k), MAT.plastico('#2A2226', 0.6)); pe.position.set(0, -0.44 * k, 0.06 * k); c.add(pe); g.add(p); return { p, c }; });
+  const tronco = malha(capsula(0.17 * k * (T.barriga ? 1.18 : 1), 0.34 * k), camisa); tronco.position.y = (quadril + ombro) / 2 + 0.02; tronco.scale.set(1, 1, 0.72); g.add(tronco);
+  const cabeca = new THREE.Group(); cabeca.position.y = ombro + 0.16 * k; g.add(cabeca);
+  cabeca.add(malha(bola(0.13 * k, 18, 14), pele));
+  const cabelo = malha(new THREE.SphereGeometry(0.137 * k, 18, 10, 0, TAU, 0, Math.PI * 0.55), cab); cabelo.position.y = 0.012 * k; cabelo.rotation.x = -0.35; cabeca.add(cabelo);
+  if (T.coque) { const c = malha(bola(0.07 * k, 10, 8), cab); c.position.set(0, 0.13 * k, -0.06 * k); cabeca.add(c); }
+  if (T.rabo) { const c = malha(capsula(0.045 * k, 0.18 * k), cab); c.position.set(0, -0.02 * k, -0.14 * k); c.rotation.x = 0.5; cabeca.add(c); }
+  if (T.chapeu) { const ch = new THREE.Group(); const pm = MAT.tecido('#D8B068'); ch.add(malha(new THREE.CylinderGeometry(0.11 * k, 0.12 * k, 0.1 * k, 16), pm)); const aba = malha(new THREE.CylinderGeometry(0.22 * k, 0.22 * k, 0.015, 20), pm); aba.position.y = -0.045 * k; ch.add(aba); ch.position.y = 0.12 * k; cabeca.add(ch); }
+  [-1, 1].forEach(s => { const o = malha(bola(0.016 * k, 8, 6), MAT.olho, false); o.position.set(s * 0.045 * k, 0.02 * k, 0.118 * k); cabeca.add(o); });
+  const boca = malha(new THREE.TorusGeometry(0.025 * k, 0.006, 5, 12, Math.PI), MAT.mao, false); boca.position.set(0, -0.045 * k, 0.12 * k); boca.rotation.z = Math.PI; cabeca.add(boca);
+  const bracos = [-1, 1].map(s => { const a = osso(0.3 * k, 0.05 * k, camisa); a.position.set(s * 0.22 * k, ombro, 0); const b = osso(0.28 * k, 0.045 * k, pele); b.position.y = -0.3 * k; a.add(b); const m = malha(bola(0.05 * k, 10, 8), pele); m.position.y = -0.28 * k; b.add(m); g.add(a); return { a, b, m }; });
+  const it = T.item ? fazItem(T.item) : null;
+  g.userData = { T, k, pernas, bracos, cabeca, boca, item: it, tronco };
+  if (it) poeItem(g, it);
+  return g;
+}
+// pendura a tralha no lugar certo do corpo
+function poeItem(g, it) {
+  const U = g.userData, onde = U.T.onde, k = U.k;
+  if (onde === 'mao' || onde === 'alto' || onde === 'peito') { U.bracos[1].m.add(it); it.position.set(0, -0.04, 0.05); if (onde === 'alto') it.position.set(0, 0.5, 0.05); }
+  else if (onde === 'cabeca') { U.cabeca.add(it); it.position.set(0, 0.1 * k, 0.01); it.rotation.y = 0; }
+  else if (onde === 'rosto') { U.cabeca.add(it); it.position.set(0, 0.025 * k, 0.135 * k); }
+  U.item = it;
+}
+function posePessoa(g, s, t) {
+  const U = g.userData, k = U.k;
+  const andando = s.estado === 'anda' || s.estado === 'foge';
+  const vel = s.estado === 'foge' ? 2.2 : (s.vel || 1);
+  const fase = s.fase += 0;
+  const ang = andando ? Math.sin(fase) * (U.T.corre || s.estado === 'foge' ? 0.75 : 0.45) : 0;
+  U.pernas[0].p.rotation.x = ang; U.pernas[1].p.rotation.x = -ang;
+  U.pernas[0].c.rotation.x = andando ? Math.max(0, -Math.sin(fase)) * 0.8 : 0; U.pernas[1].c.rotation.x = andando ? Math.max(0, Math.sin(fase)) * 0.8 : 0;
+  U.bracos[0].a.rotation.x = -ang * 0.8;
+  const onde = U.T.onde;
+  if (s.estado === 'senta') {
+    U.pernas.forEach(p => { p.p.rotation.x = -1.5; p.c.rotation.x = 1.5; });
+    g.position.y = -0.42 * k;
+  } else g.position.y = andando ? Math.abs(Math.sin(fase)) * 0.03 : 0;
+  // o braço que segura a tralha: pra frente (mão), pra cima (selfie), no peito (live)
+  const bd = U.bracos[1];
+  if (s.estado === 'bravo' || s.estado === 'aponta') { bd.a.rotation.set(-2.2, 0, -0.2); bd.b.rotation.set(-0.2, 0, 0); U.bracos[0].a.rotation.set(-0.5 + Math.sin(t * 18) * 0.4, 0, 0.6); }
+  else if (s.estado === 'chora') { bd.a.rotation.set(-1.9, 0, 0.6); bd.b.rotation.set(-1.4, 0, 0); U.bracos[0].a.rotation.set(-1.9, 0, -0.6); U.bracos[0].b.rotation.set(-1.4, 0, 0); }
+  else if (!s.temItem) { bd.a.rotation.set(ang * 0.8, 0, 0); bd.b.rotation.set(0, 0, 0); }
+  else if (onde === 'alto') { bd.a.rotation.set(-2.7, 0, 0.15); bd.b.rotation.set(0, 0, 0); }
+  else if (onde === 'peito') { bd.a.rotation.set(-0.6, 0, 0.35); bd.b.rotation.set(-1.5, 0, 0); }
+  else if (onde === 'mao') { bd.a.rotation.set(-0.45, 0, 0); bd.b.rotation.set(-0.9 + Math.sin(t * 2 + fase) * 0.08, 0, 0); }
+  else { bd.a.rotation.set(ang * 0.8, 0, 0); bd.b.rotation.set(0, 0, 0); }
+  U.cabeca.rotation.x = s.estado === 'chora' ? 0.35 : 0;
+  U.boca.scale.set(1, s.estado === 'bravo' || s.estado === 'chora' || s.estado === 'aponta' ? 2.4 : 1, 1);
+  U.boca.rotation.z = s.estado === 'anda' ? Math.PI : 0;
+}
+
+// ---------- o Seu Juca, o guarda, com a rede no cabo ----------
+function fazGuarda() {
+  TIPOS.juca = { nome: 'Seu Juca', alt: 1.76, vel: 1.1, pele: '#8C5A3C', cab: '#1B1416', camisa: '#C9A36A', calca: '#4A3A2E', item: null, peso: 0, barriga: true, falas: [] };
+  const g = fazPessoa('juca'), U = g.userData, k = U.k;
+  const bone = new THREE.Group(); const bm = MAT.tecido('#3D4A70');
+  bone.add(malha(new THREE.SphereGeometry(0.14 * k, 16, 8, 0, TAU, 0, Math.PI / 2), bm));
+  const aba = malha(new THREE.CylinderGeometry(0.11 * k, 0.11 * k, 0.012, 16, 1, false, -Math.PI / 2, Math.PI), bm); aba.position.set(0, 0.005, 0.08 * k); bone.add(aba);
+  bone.position.y = 0.04 * k; U.cabeca.add(bone);
+  const apito = malha(new THREE.CylinderGeometry(0.012, 0.015, 0.05, 8), MAT.metal('#E0B04A', 0.3)); apito.position.set(0.05, -0.08 * k, 0.12 * k); apito.rotation.z = Math.PI / 2; U.cabeca.add(apito);
+  // a rede: cabo, aro e o saco de malha
+  const rede = new THREE.Group();
+  const cabo = malha(new THREE.CylinderGeometry(0.018, 0.02, 1.6, 8), MAT.tecido('#7A5236')); cabo.position.y = 0.8; rede.add(cabo);
+  const aro = malha(new THREE.TorusGeometry(0.32, 0.015, 6, 24), MAT.metal('#B8B0A8', 0.4)); aro.position.y = 1.9; aro.rotation.x = Math.PI / 2; rede.add(aro);
+  const saco = malha(new THREE.ConeGeometry(0.32, 0.55, 16, 1, true), MAT.rede); saco.position.y = 1.9 - 0.27; saco.rotation.x = Math.PI; rede.add(saco);
+  U.bracos[1].m.add(rede); rede.position.set(0, 0, 0.02); rede.rotation.x = 0.3;
+  U.rede = rede;
+  return g;
+}
+// a rede que voa quando ele joga: aro com malha, sozinha no ar
+function fazRedeVoando() {
+  const g = new THREE.Group();
+  const aro = malha(new THREE.TorusGeometry(0.55, 0.02, 6, 28), MAT.metal('#B8B0A8', 0.4)); aro.rotation.x = Math.PI / 2; g.add(aro);
+  const saco = malha(new THREE.ConeGeometry(0.55, 0.7, 18, 1, true), MAT.rede); saco.position.y = -0.35; saco.rotation.x = Math.PI; g.add(saco);
+  return g;
+}

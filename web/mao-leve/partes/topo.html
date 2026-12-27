@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mão Leve</title>
+<meta name="claude:search" content="Mão Leve é um jogo 3D de macaco-prego. Segurando o dedo o macaco agarra o cipó, soltando ele voa entre ipês floridos, e passando raspando no pessoal da trilha pega pastel, celular e chave do carro pra guardar no oco do bando antes que o guarda o pegue com a rede. A tarde cai durante a partida até o parque fechar, com pôr do sol, nuvens, pétalas e vagalumes. Lembra jogos de balanço em cipó e de bicho aprontando.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Rubik:wght@500;700;800&display=swap">
+<style>
+/* Tema único, de propósito: o jogo é um fim de tarde no parque e a moldura é a noite que vem chegando.
+   Nada de verde em lugar nenhum (regra da casa): a mata é de ipê, jacarandá e flamboyant em flor */
+:root{
+  color-scheme:dark;
+  --fora:#140C12;
+  --cartao:#22141D;
+  --vidro:rgba(24,13,20,.84);
+  --borda:rgba(255,243,227,.16);
+  --creme:#FFF3E3;
+  --creme2:#E6CFC0;
+  --apagado:#B49A90;
+  --amarelo:#F5C02E;
+  --amarelo2:#B98708;
+  --rosa:#FF4F9A;
+  --rosa2:#A3245C;
+  --laranja:#FF7A2F;
+  --tinta:#1B1416;
+  --f-tit:"Bungee","Arial Black",Impact,sans-serif;
+  --f-txt:"Rubik",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;background:var(--fora);color:var(--creme);font-family:var(--f-txt);overflow:hidden;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-user-select:none;user-select:none}
+button:focus-visible,a:focus-visible{outline:3px solid var(--amarelo);outline-offset:2px}
+svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+
+#app{position:fixed;inset:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;background:#2A1A2E}
+
+/* o placar de cima: a hora, o mapa da trilha, o que tá no oco, o que pesa nas costas e o Seu Juca */
+#hud{position:absolute;left:0;right:0;top:0;z-index:4;pointer-events:none;
+  padding:max(10px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px))}
+.hl{display:flex;align-items:center;gap:10px}
+.relogio{flex:none;line-height:1;text-shadow:0 2px 0 rgba(0,0,0,.55)}
+.relogio b{display:block;font:400 30px/1 var(--f-tit);font-variant-numeric:tabular-nums}
+.relogio small{display:block;font:800 12px/1.2 var(--f-txt);color:var(--creme2);margin-top:3px}
+.relogio.tarde b{color:var(--amarelo)}
+.relogio.fecha b{color:var(--rosa)}
+#mapa{flex:1;height:34px;border-radius:10px;background:var(--vidro);border:1.5px solid var(--borda)}
+.br{flex:none;width:44px;height:44px;border-radius:14px;border:1.5px solid var(--borda);background:var(--vidro);display:grid;place-items:center;pointer-events:auto}
+.hl2{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.chip{background:var(--vidro);border:1.5px solid var(--borda);border-radius:12px;padding:5px 10px 6px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.chip small{font:800 11px/1 var(--f-txt);color:var(--apagado)}
+.chip b{font:800 16px/1.1 var(--f-txt);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip.oco b{color:var(--amarelo)}
+.chip.carga{flex:1}
+.peso{display:block;height:5px;border-radius:3px;background:rgba(255,243,227,.14);overflow:hidden;margin-top:2px}
+.peso span{display:block;height:100%;width:0;background:var(--amarelo);border-radius:3px;transition:width .2s}
+.peso.cheio span{background:var(--rosa)}
+.juca{display:flex;gap:3px;margin-top:2px}
+.juca i{width:12px;height:12px;border-radius:50%;border:2px solid rgba(255,243,227,.35)}
+.juca i.on{background:var(--rosa);border-color:var(--rosa)}
+.enc{margin-top:8px;display:inline-flex;align-items:center;gap:8px;background:var(--vidro);border:1.5px solid rgba(245,192,46,.5);border-radius:12px;padding:6px 10px;font:700 13px/1.25 var(--f-txt)}
+.enc b{color:var(--amarelo)}
+.enc.feito{border-color:rgba(255,79,154,.6)}
+.enc.feito b{color:var(--rosa)}
+
+/* os balões do povo e do Seu Juca: escritos em cima do 3D, na posição projetada da cabeça */
+#baloes{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
+.balao{position:absolute;left:0;top:0;transform:translate(-50%,-100%);background:#FFF8EE;color:var(--tinta);border:2.5px solid var(--tinta);border-radius:14px;
+  padding:5px 10px 6px;font:800 14px/1.2 var(--f-txt);max-width:190px;text-align:center;text-wrap:balance;box-shadow:0 3px 0 rgba(0,0,0,.35);white-space:normal}
+.balao::after{content:"";position:absolute;left:50%;bottom:-9px;width:12px;height:12px;background:#FFF8EE;border-right:2.5px solid var(--tinta);border-bottom:2.5px solid var(--tinta);transform:translateX(-50%) rotate(45deg)}
+.balao.juca{background:var(--amarelo)}
+.balao.juca::after{background:var(--amarelo)}
+.balao.prego{background:var(--rosa);color:#fff}
+.balao.prego::after{background:var(--rosa)}
+.mais{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:400 20px/1 var(--f-tit);color:var(--amarelo);text-shadow:0 2px 0 var(--tinta),0 0 6px rgba(0,0,0,.6);white-space:nowrap}
+.mais.menos{color:var(--rosa)}
+
+#toast{position:absolute;left:50%;top:42%;z-index:5;transform:translate(-50%,-50%) scale(.9);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;
+  background:var(--vidro);border:2px solid var(--borda);border-radius:18px;padding:10px 16px;font:800 16px/1.3 var(--f-txt);text-align:center;max-width:min(86vw,420px);text-wrap:balance}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#toast b{color:var(--amarelo)}
+#seq{position:absolute;left:50%;bottom:max(18px,env(safe-area-inset-bottom,0px));z-index:4;transform:translateX(-50%);pointer-events:none;
+  font:400 18px/1 var(--f-tit);color:var(--creme);text-shadow:0 2px 0 var(--tinta);opacity:0;transition:opacity .2s}
+#seq.on{opacity:1}
+
+/* as telas: o cartaz da entrada, a pausa e o fim com a ficha de procurado */
+.tela{position:absolute;inset:0;z-index:6;display:grid;place-items:center;overflow:auto;
+  padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.tela.escura{background:rgba(20,12,18,.62)}
+.cartaz{width:min(100%,440px);background:var(--vidro);border:2px solid var(--borda);border-radius:24px;padding:22px 20px 18px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.sobre{margin:0;font:800 13px/1.2 var(--f-txt);color:var(--apagado)}
+h1,h2{margin:6px 0 0;font:400 clamp(40px,13vw,58px)/1 var(--f-tit);color:var(--amarelo);text-shadow:0 4px 0 var(--rosa2)}
+h2{font-size:clamp(28px,8.5vw,40px)}
+.sub{margin:6px 0 14px;font:800 17px/1.25 var(--f-txt);color:var(--creme)}
+.como{margin:0 0 14px;padding:0;list-style:none;display:grid;gap:8px}
+.como li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start;font:500 15px/1.35 var(--f-txt);color:var(--creme2)}
+.como li b{color:var(--creme);font-weight:800}
+.como .n{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font:400 14px/1 var(--f-tit);color:var(--tinta);background:var(--amarelo)}
+.como li:nth-child(2) .n{background:var(--rosa);color:#fff}
+.como li:nth-child(3) .n{background:var(--laranja)}
+.dia{margin:0;font:800 14px/1.3 var(--f-txt);color:var(--creme)}
+.dia b{color:var(--amarelo)}
+.rec{margin:2px 0 0;font:500 14px/1.3 var(--f-txt);color:var(--apagado);min-height:1.3em}
+.bp{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;margin-top:14px;border:0;border-radius:16px;background:var(--rosa);color:#fff;
+  font:400 20px/1 var(--f-tit);box-shadow:0 5px 0 var(--rosa2);transition:transform .08s}
+.bp:active{transform:translateY(3px);box-shadow:0 2px 0 var(--rosa2)}
+.bs{flex:1;min-height:46px;border-radius:14px;border:2px solid var(--borda);background:rgba(255,243,227,.06);font:800 15px/1.1 var(--f-txt);padding:0 10px}
+.bts{display:flex;gap:8px;margin-top:12px}
+.nota{margin:12px 0 0;font:500 13px/1.35 var(--f-txt);color:var(--apagado);text-align:center;text-wrap:balance}
+.prej{margin:10px 0 6px;display:flex;flex-direction:column}
+.prej small{font:800 13px/1.2 var(--f-txt);color:var(--apagado)}
+.prej b{font:400 clamp(36px,11vw,50px)/1.05 var(--f-tit);color:var(--creme);font-variant-numeric:tabular-nums}
+#f-lista{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px;font:500 15px/1.3 var(--f-txt);color:var(--creme2)}
+#f-lista li{display:flex;justify-content:space-between;gap:10px}
+#f-lista li span:last-child{font-weight:800;color:var(--creme);font-variant-numeric:tabular-nums;white-space:nowrap}
+#f-extra{margin:10px 0 0;font:700 14px/1.35 var(--f-txt);color:var(--amarelo);min-height:0}
+#f-ficha{display:block;width:100%;margin-top:14px;border-radius:12px;background:#3A2A10;aspect-ratio:4/5;object-fit:cover;-webkit-touch-callout:default}
+.cartaz.fim{width:min(100%,460px)}
+.pausa-bts{display:grid;gap:8px;margin-top:14px}
+
+#carrega{position:absolute;inset:0;z-index:7;display:grid;place-items:center;background:var(--fora);text-align:center;padding:20px}
+#carrega p{margin:0;font:800 16px/1.4 var(--f-txt);color:var(--creme2)}
+#carrega .t{font:400 34px/1 var(--f-tit);color:var(--amarelo);margin-bottom:14px}
+#carrega .barra{width:min(70vw,260px);height:8px;border-radius:4px;background:rgba(255,243,227,.14);margin:14px auto 0;overflow:hidden}
+#carrega .barra span{display:block;height:100%;width:0;background:var(--rosa);transition:width .2s}
+#carrega.erro .barra{display:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media (max-width:360px){.relogio b{font-size:24px}.chip b{font-size:14px}.chip{padding:4px 8px 5px}}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c" aria-label="O parque em 3D"></canvas>
+  <div id="baloes"></div>
+  <div id="hud" hidden>
+    <div class="hl">
+      <div class="relogio" id="h-rel"><b id="h-hora">16:00</b><small>fecha às 18h</small></div>
+      <canvas id="mapa" aria-label="Mapa da trilha"></canvas>
+      <button id="b-pausa" class="br" aria-label="Pausar"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+    </div>
+    <div class="hl2">
+      <div class="chip oco"><small>No oco</small><b id="h-oco">R$ 0</b></div>
+      <div class="chip carga"><small id="h-carga-t">Nas costas</small><b id="h-carga">nada</b><span class="peso" id="h-peso"><span></span></span></div>
+      <div class="chip"><small>Seu Juca</small><span class="juca" id="h-juca"><i></i><i></i><i></i><i></i><i></i></span></div>
+    </div>
+    <div class="enc" id="h-enc" hidden></div>
+  </div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <div id="seq"></div>
+
+  <section id="inicio" class="tela" hidden>
+    <div class="cartaz">
+      <p class="sobre">Parque Arthur Thomas, Londrina</p>
+      <h1>Mão Leve</h1>
+      <p class="sub">Simulador de macaco-prego</p>
+      <ol class="como">
+        <li><span class="n">1</span><span><b>Segura o dedo:</b> o macaco agarra o cipó.</span></li>
+        <li><span class="n">2</span><span><b>Solta:</b> ele voa. Solta subindo, que voa mais longe.</span></li>
+        <li><span class="n">3</span><span><b>Passa raspando no pessoal</b> e pega o que tiver na mão. Leva pro <b>oco do bando</b> antes do parque fechar e foge da rede do Seu Juca.</span></li>
+      </ol>
+      <p class="dia" id="i-dia">A tarde de hoje</p>
+      <p class="rec" id="i-rec"></p>
+      <button id="b-jogar" class="bp">Bora, macaco</button>
+      <p class="nota">Tem som. No computador, a barra de espaço também segura.</p>
+    </div>
+  </section>
+
+  <section id="pausa" class="tela escura" hidden>
+    <div class="cartaz">
+      <h2>Pausado</h2>
+      <p class="sub" id="p-info"></p>
+      <div class="pausa-bts">
+        <button id="b-volta" class="bp">Continuar</button>
+        <button id="b-som" class="bs">Som: ligado</button>
+        <button id="b-sair" class="bs">Desistir da tarde</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="fim" class="tela escura" hidden>
+    <div class="cartaz fim">
+      <p class="sobre" id="f-sobre">O parque fechou</p>
+      <h2 id="f-titulo">Mão Leve</h2>
+      <p class="prej"><small>Prejuízo no Arthur Thomas</small><b id="f-total">R$ 0</b></p>
+      <ul id="f-lista"></ul>
+      <p id="f-extra"></p>
+      <img id="f-ficha" alt="A ficha de procurado do macaco">
+      <div class="bts"><button id="b-salvar" class="bs">Salvar a ficha</button><button id="b-copiar" class="bs">Copiar o placar</button></div>
+      <button id="b-denovo" class="bp">Jogar de novo</button>
+      <p class="nota">No Arthur Thomas de verdade: não dá comida pro macaco. Faz mal pra ele.</p>
+    </div>
+  </section>
+
+  <div id="carrega"><div><div class="t">Mão Leve</div><p id="c-txt">Plantando os ipês…</p><div class="barra"><span id="c-barra"></span></div></div></div>
+</div>
