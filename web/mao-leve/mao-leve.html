@@ -93,19 +93,42 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 #dica{position:absolute;left:50%;top:62%;transform:translateX(-50%);z-index:4;pointer-events:none;background:var(--vidro);border:1.5px solid var(--borda);border-radius:12px;padding:7px 12px;font:800 14px/1.2 var(--f-txt);white-space:nowrap}
 #dica kbd{display:inline-block;min-width:22px;margin-right:6px;background:var(--amarelo);color:var(--tinta);border:0;font:400 13px/1.3 var(--f-tit);text-align:center}
 
-/* o controle de toque: o direcional aparece onde o polegar encosta, na metade esquerda; o resto arrasta o olhar */
-#toque{position:absolute;inset:0;z-index:4;pointer-events:none}
-#stick{position:absolute;left:0;top:0;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:2px solid rgba(255,243,227,.3);background:rgba(24,13,20,.25);opacity:0;transition:opacity .15s}
+/* o controle do celular deitado: o direcional sempre à vista na esquerda (o polegar pode encostar em qualquer
+   ponto da metade esquerda que ele vai junto), os botões na direita com nome embaixo, e arrastar o resto gira a câmera */
+#toque{position:absolute;inset:0;z-index:4;pointer-events:none;--k:1}
+#stick{position:absolute;left:0;top:0;width:calc(132px*var(--k));height:calc(132px*var(--k));margin:calc(-66px*var(--k)) 0 0 calc(-66px*var(--k));border-radius:50%;
+  border:2.5px solid rgba(255,243,227,.5);background:radial-gradient(circle,rgba(24,13,20,.32) 0 48%,rgba(24,13,20,.5) 49% 100%);opacity:.75;transition:opacity .15s}
+#stick::before{content:'';position:absolute;inset:9%;border-radius:50%;border:2px dashed rgba(255,243,227,.28)}
 #stick.on{opacity:1}
-#stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,243,227,.45);border:2px solid rgba(255,243,227,.7)}
-#stick.corre i{background:rgba(245,192,46,.75);border-color:var(--amarelo)}
-.bt{position:absolute;pointer-events:auto;border-radius:50%;border:2.5px solid rgba(255,243,227,.4);background:rgba(24,13,20,.5);display:grid;place-items:center;font:800 12px/1.05 var(--f-txt);text-align:center;color:var(--creme);touch-action:none}
-.bt svg{width:30px;height:30px}
-.bt.on{background:rgba(245,192,46,.55);border-color:var(--amarelo)}
-#t-cipo{width:86px;height:86px;right:calc(22px + var(--sr));bottom:calc(26px + var(--sb));font-size:14px}
-#t-cipo.mira{border-color:var(--amarelo);box-shadow:0 0 0 3px rgba(245,192,46,.35)}
-#t-pula{width:66px;height:66px;right:calc(120px + var(--sr));bottom:calc(18px + var(--sb))}
-#t-acao{min-width:66px;height:46px;border-radius:14px;right:calc(22px + var(--sr));bottom:calc(124px + var(--sb));padding:0 12px;background:var(--amarelo);color:var(--tinta);border-color:var(--tinta);font:800 14px/1.1 var(--f-txt);max-width:60vw}
+#stick b{position:absolute;left:50%;transform:translateX(-50%);font:800 11px/1 var(--f-txt);color:var(--creme);opacity:.8;letter-spacing:.04em;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+#stick .st-n{top:6%}#stick .st-s{bottom:-22px}
+#stick i{position:absolute;left:50%;top:50%;width:calc(56px*var(--k));height:calc(56px*var(--k));margin:calc(-28px*var(--k)) 0 0 calc(-28px*var(--k));border-radius:50%;background:rgba(255,243,227,.6);border:2.5px solid var(--creme);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#stick.corre i{background:var(--amarelo);border-color:var(--tinta)}
+#stick.corre{border-color:var(--amarelo)}
+.bt{position:absolute;pointer-events:auto;border-radius:50%;border:2.5px solid rgba(255,243,227,.55);background:rgba(24,13,20,.55);display:grid;place-items:center;align-content:center;gap:1px;color:var(--creme);touch-action:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+.bt svg{width:calc(30px*var(--k));height:calc(30px*var(--k));stroke-width:2.4}
+.bt span{font:800 calc(11px*var(--k))/1 var(--f-txt);letter-spacing:.03em}
+.bt.on{background:rgba(245,192,46,.7);border-color:var(--amarelo);color:var(--tinta);transform:scale(.94)}
+#t-cipo{width:calc(92px*var(--k));height:calc(92px*var(--k));right:calc(20px + var(--sr));bottom:calc(20px + var(--sb))}
+#t-cipo svg{width:calc(36px*var(--k));height:calc(36px*var(--k))}
+#t-cipo.mira{border-color:var(--amarelo);box-shadow:0 0 0 4px rgba(245,192,46,.4),0 2px 10px rgba(0,0,0,.3)}
+#t-pula{width:calc(72px*var(--k));height:calc(72px*var(--k));right:calc(20px + 104px*var(--k) + var(--sr));bottom:calc(14px + var(--sb))}
+#t-cam{width:calc(54px*var(--k));height:calc(54px*var(--k));right:calc(20px + 112px*var(--k) + var(--sr));bottom:calc(14px + 88px*var(--k) + var(--sb))}
+#t-cam svg{width:calc(22px*var(--k));height:calc(22px*var(--k))}
+#t-cam span{font-size:calc(9.5px*var(--k))}
+#t-acao{min-width:calc(84px*var(--k));height:calc(50px*var(--k));border-radius:16px;right:calc(20px + var(--sr));bottom:calc(26px + 148px*var(--k) + var(--sb));padding:0 14px;background:var(--amarelo);color:var(--tinta);border-color:var(--tinta);font:800 calc(14px*var(--k))/1.1 var(--f-txt);max-width:46vw;display:flex;align-items:center;justify-content:center;text-align:center}
+#t-olhar{position:absolute;right:calc(30% - 70px);top:46%;font:800 12px/1.3 var(--f-txt);color:var(--creme);text-align:center;opacity:.75;text-shadow:0 1px 3px rgba(0,0,0,.7);transition:opacity .8s;pointer-events:none}
+#t-olhar svg{display:block;margin:0 auto 4px;width:30px;height:30px}
+#t-olhar.some{opacity:0}
+/* celular em pé: o jogo pede pra deitar */
+#vira{position:absolute;inset:0;z-index:7;background:rgba(24,13,20,.94);display:grid;place-items:center;align-content:center;gap:16px;padding:24px;text-align:center;color:var(--creme)}
+#vira b{font:400 26px/1.1 var(--f-tit);color:var(--amarelo)}
+#vira p{margin:0;font:700 15px/1.4 var(--f-txt);max-width:300px}
+#vira .cel{width:64px;height:104px;border:4px solid var(--creme);border-radius:12px;animation:deita 2.2s ease-in-out infinite}
+@keyframes deita{0%,20%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+@media (prefers-reduced-motion:reduce){#vira .cel{animation:none;transform:rotate(-90deg)}}
+#vira .bs{flex:none;padding:0 22px}
 
 /* os balões do povo e da guarda */
 #baloes{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
@@ -210,7 +233,8 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
 #carrega.erro .barra{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:560px){.relogio b{font-size:22px}.relogio small{display:none}.chip b{font-size:13.5px}.chip{padding:4px 7px 5px;max-width:150px}#mini{width:88px;height:88px}#missao{max-width:calc(100vw - 230px)}}
-@media (max-height:460px){#mini{width:82px;height:82px}#t-cipo{width:76px;height:76px}#t-pula{width:58px;height:58px;right:calc(106px + var(--sr))}#t-acao{bottom:calc(108px + var(--sb))}.relogio small{display:none}}
+@media (max-height:460px){#mini{width:82px;height:82px}.relogio small{display:none}#toque{--k:.88}}
+@media (max-height:340px){#toque{--k:.78}}
 </style>
 </head>
 <body>
@@ -231,6 +255,7 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
       <div class="dir">
         <div class="bts-topo">
           <button id="b-mapa" class="br" aria-label="Mapa"><svg class="i" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg></button>
+          <button id="b-cheia" class="br" aria-label="Tela cheia" hidden><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
           <button id="b-pausa" class="br" aria-label="Pausar"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
         </div>
         <canvas id="mini" aria-label="Mapinha: toca pra abrir o mapa"></canvas>
@@ -241,11 +266,14 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
     <div id="dica" hidden></div>
   </div>
   <div id="toque" hidden>
-    <div id="stick"><i></i></div>
+    <div id="stick" aria-hidden="true"><b class="st-n">correr</b><i></i><b class="st-s">andar</b></div>
+    <div id="t-olhar"><svg class="i" viewBox="0 0 24 24"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>arrasta aqui<br>pra girar a câmera</div>
     <button id="t-acao" class="bt" hidden></button>
-    <button id="t-pula" class="bt" aria-label="Pular"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></button>
-    <button id="t-cipo" class="bt" aria-label="Cipó: segura pra agarrar">cipó</button>
+    <button id="t-cam" class="bt" aria-label="Câmera atrás do macaco"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg><span>câmera</span></button>
+    <button id="t-pula" class="bt" aria-label="Pular"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg><span>pular</span></button>
+    <button id="t-cipo" class="bt" aria-label="Cipó: segura pra agarrar"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v6c0 3-4 3-4 7a4 4 0 0 0 8 0"/><path d="M12 8c2 0 4 1 4 3"/></svg><span>cipó</span></button>
   </div>
+  <div id="vira" hidden><div class="cel"></div><b>Deita o celular</b><p>O Mão Leve é jogado com o celular deitado: o polegar esquerdo anda e o direito aperta os botões.</p><button id="b-vira" class="bs">Jogar em pé mesmo</button></div>
   <div id="toast" role="status" aria-live="polite"></div>
 
   <section id="inicio" class="tela" hidden>
@@ -302,6 +330,8 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
         <div><label for="a-sens">Sensibilidade do olhar</label><div class="faixa"><input type="range" id="a-sens" min="0.3" max="2.5" step="0.05"><output id="a-sens-v" for="a-sens"></output></div></div>
         <div><label class="liga" for="a-inv"><span>Inverter o olhar pra cima e pra baixo</span><input type="checkbox" id="a-inv"></label></div>
         <div><label class="liga" for="a-bal"><span>Balanço da cabeça andando<small>Desliga se der enjoo.</small></span><input type="checkbox" id="a-bal"></label></div>
+        <div><span class="rot">Controle na tela<small>No automático, aparece no celular e no tablet. Ligado, aparece sempre.</small></span><div class="seg" id="a-toque"><button data-v="auto">Automático</button><button data-v="sempre">Ligado</button></div></div>
+        <div><span class="rot">Tamanho dos botões</span><div class="seg" id="a-bt"><button data-v="0.85">Pequeno</button><button data-v="1">Médio</button><button data-v="1.18">Grande</button></div></div>
         <div><span class="rot">Motion blur<small>O borrão de velocidade quando o macaco voa ou vira a cabeça.</small></span><div class="seg" id="a-blur"><button data-v="0">Desligado</button><button data-v="1">Leve</button><button data-v="2">Forte</button></div></div>
         <div><span class="rot">Qualidade<small>Na automática, o jogo baixa a resolução sozinho se travar.</small></span><div class="seg" id="a-qual"><button data-v="auto">Automática</button><button data-v="leve">Leve</button><button data-v="media">Média</button><button data-v="bonita">Bonita</button></div></div>
       </div>
@@ -3246,7 +3276,8 @@ let telaDeVolta = null;
 function mostra(id) {
   TELAS.forEach(k => { $('#' + k).hidden = k !== id; });
   const jogando = !id && !S.demo;
-  $('#hud').hidden = !jogando; $('#toque').hidden = !(jogando && toqueOn); $('#mira').hidden = !jogando;
+  $('#hud').hidden = !jogando; $('#toque').hidden = !(jogando && toqueOn); $('#mira').hidden = !jogando || AJ.cam === 3;
+  if (jogando) { poeControles(); confereVira(); } else { $('#vira').hidden = true; viraOn = false; $('#b-cheia').hidden = true; }
   if (id && document.pointerLockElement) document.exitPointerLock();
 }
 function novoDia(eDemo) {
@@ -3322,7 +3353,7 @@ function fechaMapa() { if (telaDeVolta === 'pausa') { modo = 'pausa'; mostra('pa
 function abreAjustes(de) {
   telaDeVolta = de; modo = 'ajustes'; mostra('ajustes');
   const seg = (id, v) => [...$(id).children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(v))));
-  seg('#a-cam', AJ.cam); seg('#a-blur', AJ.blur); seg('#a-qual', AJ.qual);
+  seg('#a-cam', AJ.cam); seg('#a-blur', AJ.blur); seg('#a-qual', AJ.qual); seg('#a-toque', AJ.toque); seg('#a-bt', AJ.bt);
   $('#a-dist').value = AJ.dist; $('#a-dist-v').textContent = Math.round(AJ.dist) + ' m'; $('#a-dist-l').hidden = AJ.cam !== 3;
   $('#a-fov').value = AJ.fov; $('#a-fov-v').textContent = AJ.fov + '°';
   $('#a-sens').value = AJ.sens; $('#a-sens-v').textContent = AJ.sens.toFixed(2).replace('.', ',') + '×';
@@ -3409,6 +3440,8 @@ function telas() {
   $('#b-denovo').onclick = comeca; $('#b-salvar').onclick = salvaFicha; $('#b-copiar').onclick = copiaPlacar;
   const seg = (id, k, conv) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; AJ[k] = conv(b.dataset.v); [...$(id).children].forEach(x => x.setAttribute('aria-pressed', String(x === b))); if (k === 'qual') aplicaQualidade(); guardaAjustes(); });
   seg('#a-cam', 'cam', Number); seg('#a-blur', 'blur', Number); seg('#a-qual', 'qual', String);
+  seg('#a-toque', 'toque', String); seg('#a-bt', 'bt', Number);
+  $('#a-toque').addEventListener('click', () => { if (AJ.toque === 'sempre') ligaToque(); });
   $('#a-cam').addEventListener('click', () => { trocaCamera(AJ.cam); $('#a-dist-l').hidden = AJ.cam !== 3; });
   $('#a-dist').oninput = e => { AJ.dist = +e.target.value; $('#a-dist-v').textContent = Math.round(AJ.dist) + ' m'; };
   $('#a-fov').oninput = e => { AJ.fov = +e.target.value; $('#a-fov-v').textContent = AJ.fov + '°'; };
@@ -3517,6 +3550,7 @@ window.__mao = {
   entrada: o => Object.assign(IN, o),
   pula: () => { IN.pula = true; },
   pausaTeste: () => pausa(true),
+  inAgora: () => ({ ...IN }),
   passo: (seg) => { const n = Math.round(seg / PASSO); for (let i = 0; i < n; i++) { if (i % 2 === 0) miraCipo(); passo(PASSO); } },
   quadro: () => { render(1 / 60); hud(1 / 60); marcadores(); },
   mira: () => { miraCipo(); return alvoAnc && { x: alvoAnc.x, y: alvoAnc.y, z: alvoAnc.z, tipo: alvoAnc.tipo }; },
@@ -3561,7 +3595,7 @@ const IN = { fx: 0, fz: 0, corre: false, pula: false, pulaSeg: false, cipo: fals
 
 // ---------- os ajustes, guardados no aparelho ----------
 // câmera: 3 = de cima (o padrão: o macaco visto de fora, de cima e de trás), 2 = atrás (mais baixa, com mira), 1 = primeira pessoa
-const AJ_PADRAO = { cam: 3, fov: 72, dist: matchMedia('(pointer: coarse)').matches ? 7 : 9, sens: 1, inv: false, bal: true, blur: 1, qual: 'auto' };
+const AJ_PADRAO = { toque: 'auto', bt: 1, cam: 3, fov: 72, dist: matchMedia('(pointer: coarse)').matches ? 7 : 9, sens: 1, inv: false, bal: true, blur: 1, qual: 'auto' };
 const PITCH = { 3: [-1.38, -0.3, -0.6], 2: [-1.0, 0.55, -0.22], 1: [-1.45, 1.45, -0.05] };   // limites do olhar e onde começa, por câmera
 let AJ = { ...AJ_PADRAO };
 function leAjustes() { try { AJ = { ...AJ_PADRAO, ...JSON.parse(localStorage.getItem('maoleve-ajustes2') || '{}') }; } catch (e) { AJ = { ...AJ_PADRAO }; } if (reduz && localStorage.getItem('maoleve-ajustes2') === null) AJ.blur = 0; }
@@ -4125,7 +4159,7 @@ function quadro(agora) {
   const dt = clamp((agora - (ult || agora)) / 1000, 0, 0.1); ult = agora;
   if (dt > 0) mediaDt = lerp(mediaDt, dt, 0.05);
   leOlhar(dt);
-  if (modo === 'jogo' || modo === 'inicio') {
+  if ((modo === 'jogo' && !viraOn) || modo === 'inicio') {
     acc += dt;
     let n = 0;
     while (acc >= PASSO && n < 24) { passo(PASSO); acc -= PASSO; n++; }
@@ -4174,12 +4208,19 @@ function render(dt) {
 
 // ---------- os controles ----------
 const TECLAS = new Set();
-let travado = false, semTrava = false, arrasto = null, jaTravou = false, jaPediuTrava = false;
+let travado = false, semTrava = false, arrasto = null, jaTravou = false, jaPediuTrava = false, camVira = null;
 function leOlhar(dt) {
   if (!S || S.demo || modo !== 'jogo') { IN.olhaX = IN.olhaY = 0; return; }
   const P = S.p;
   // as setas também olham (pra quem não tem mouse, ou o navegador não deixou travar)
   const kx = (TECLAS.has('ArrowRight') ? 1 : 0) - (TECLAS.has('ArrowLeft') ? 1 : 0), ky = (TECLAS.has('ArrowUp') ? 1 : 0) - (TECLAS.has('ArrowDown') ? 1 : 0);
+  if (IN.olhaX || kx) camVira = null;
+  if (camVira !== null) {
+    const d = Math.atan2(Math.sin(camVira - P.yaw), Math.cos(camVira - P.yaw));
+    P.yaw += d * Math.min(1, dt * 9);
+    const pa = (PITCH[AJ.cam] || PITCH[3])[2]; P.pitch = lerp(P.pitch, pa, Math.min(1, dt * 9));
+    if (Math.abs(d) < 0.01) camVira = null;
+  }
   P.yaw -= (IN.olhaX + kx * 2.4 * dt * 60 * 0.0042) * AJ.sens;
   const lim = PITCH[AJ.cam] || PITCH[3];
   P.pitch = clamp(P.pitch - (IN.olhaY - ky * 1.8 * dt * 60 * 0.0042) * AJ.sens * (AJ.inv ? -1 : 1), lim[0], lim[1]);
@@ -4252,39 +4293,80 @@ function controles() {
   };
   segura('#t-cipo', () => { IN.cipo = true; Som.liga(); }, () => { IN.cipo = false; });
   segura('#t-pula', () => { IN.pula = true; IN.pulaSeg = true; }, () => { IN.pulaSeg = false; });
-  $('#t-acao').addEventListener('click', () => faz());
+  segura('#t-cam', () => { camVira = S.p.rumo + Math.PI; Som.liga(); }, null);
+  // o botão de ação responde no encostar (o clique do celular demora e às vezes escapa no meio do arrasto)
+  segura('#t-acao', () => faz(), null);
+  $('#b-cheia').addEventListener('click', telaCheia);
+  $('#b-vira').addEventListener('click', () => { viraFora = true; confereVira(); });
+  addEventListener('orientationchange', () => setTimeout(confereVira, 250));
+  addEventListener('resize', () => { poeControles(); confereVira(); });
 }
 // o direcional que nasce onde o polegar encosta (metade esquerda) e o arrasto que olha (o resto)
 const TQ = { stick: null, olhar: new Map() };
 function ligaToque() {
   if (toqueOn) return;
   toqueOn = true;
-  if (modo === 'jogo') { $('#toque').hidden = false; $('#mira').hidden = false; $('#dica').hidden = true; }
+  if (modo === 'jogo') { $('#toque').hidden = false; $('#dica').hidden = true; poeControles(); confereVira(); }
+}
+// onde o direcional descansa: no canto de baixo à esquerda, longe da borda do celular (a barra de gesto do sistema)
+function restoStick() {
+  const k = AJ.bt || 1, cs = getComputedStyle(document.documentElement);
+  const sl = parseFloat(cs.getPropertyValue('--sl')) || 0, sb = parseFloat(cs.getPropertyValue('--sb')) || 0;
+  const kk = k * (innerHeight <= 340 ? 0.78 : innerHeight <= 460 ? 0.88 : 1);
+  return [sl + 30 + 66 * kk, innerHeight - sb - 30 - 66 * kk];
+}
+function poeControles() {
+  const t = $('#toque'), k = AJ.bt || 1;
+  t.style.setProperty('--k', String(k * (innerHeight <= 340 ? 0.78 : innerHeight <= 460 ? 0.88 : 1)));
+  if (!TQ.stick) { const [x, y] = restoStick(); $('#stick').style.transform = `translate(${x}px,${y}px)`; }
+  $('#b-cheia').hidden = !(toqueOn && document.fullscreenEnabled && !document.fullscreenElement && modo === 'jogo');
+  let olhou = false; try { olhou = !!localStorage.getItem('maoleve-olhou'); } catch (x) { /* ok */ }
+  if (olhou) $('#t-olhar').classList.add('some');
+}
+// tela cheia (onde o navegador deixa): some com a barra do navegador e trava deitado
+function telaCheia() {
+  const el = document.documentElement;
+  const r = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : null;
+  if (r && r.then) r.then(() => { try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* ok */ } poeControles(); }).catch(() => toast('O navegador não deixou pôr em tela cheia.', 2));
+}
+document.addEventListener('fullscreenchange', () => poeControles());
+// o celular em pé: pede pra deitar (dá pra jogar em pé mesmo, se a pessoa quiser)
+let viraFora = false, viraOn = false;
+function confereVira() {
+  viraOn = toqueOn && modo === 'jogo' && !viraFora && innerHeight > innerWidth * 1.05;
+  $('#vira').hidden = !viraOn;
+  if (viraOn) { IN.fx = IN.fz = 0; IN.cipo = false; }
 }
 function toqueDown(e) {
   if (modo !== 'jogo') return;
   Som.liga();
   if (!TQ.stick && e.clientX < innerWidth * 0.45) {
-    TQ.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
-    const s = $('#stick'); s.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; s.classList.add('on');
-  } else TQ.olhar.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // perto do direcional, o polegar pega ele onde ele tá; longe, o direcional vai até o polegar
+    const [rx, ry] = restoStick(), perto = Math.hypot(e.clientX - rx, e.clientY - ry) < 80 * (AJ.bt || 1);
+    const x0 = perto ? rx : e.clientX, y0 = perto ? ry : clamp(e.clientY, 80, innerHeight - 50);
+    TQ.stick = { id: e.pointerId, x0, y0 };
+    const s = $('#stick'); s.style.transform = `translate(${x0}px,${y0}px)`; s.classList.add('on');
+    toqueMove(e);
+  } else { TQ.olhar.set(e.pointerId, { x: e.clientX, y: e.clientY }); $('#t-olhar').classList.add('some'); try { localStorage.setItem('maoleve-olhou', '1'); } catch (x) { /* ok */ } }
 }
 function toqueMove(e) {
   if (modo !== 'jogo') return;
   if (TQ.stick && TQ.stick.id === e.pointerId) {
-    let dx = (e.clientX - TQ.stick.x0) / 52, dy = (e.clientY - TQ.stick.y0) / 52;
+    const raio = 52 * (AJ.bt || 1);
+    let dx = (e.clientX - TQ.stick.x0) / raio, dy = (e.clientY - TQ.stick.y0) / raio;
+    if (Math.hypot(dx, dy) < 0.12) dx = dy = 0;   // a zona morta: o polegar parado não anda
     const L = Math.hypot(dx, dy); if (L > 1.25) { dx *= 1.25 / L; dy *= 1.25 / L; }
     IN.fx = clamp(dx, -1, 1); IN.fz = clamp(-dy, -1, 1);
     IN.corre = L > 0.9;
     $('#stick').classList.toggle('corre', IN.corre);
-    $('#stick i').style.transform = `translate(${dx * 38}px,${dy * 38}px)`;
+    $('#stick i').style.transform = `translate(${dx * 38 * (AJ.bt || 1)}px,${dy * 38 * (AJ.bt || 1)}px)`;
     return;
   }
   const o = TQ.olhar.get(e.pointerId);
   if (o) { IN.olhaX += (e.clientX - o.x) * 0.0058; IN.olhaY += (e.clientY - o.y) * 0.0058; o.x = e.clientX; o.y = e.clientY; }
 }
 function toqueUp(e) {
-  if (TQ.stick && TQ.stick.id === e.pointerId) { TQ.stick = null; IN.fx = IN.fz = 0; IN.corre = false; const s = $('#stick'); s.classList.remove('on', 'corre'); $('#stick i').style.transform = ''; }
+  if (TQ.stick && TQ.stick.id === e.pointerId) { TQ.stick = null; IN.fx = IN.fz = 0; IN.corre = false; const s = $('#stick'); s.classList.remove('on', 'corre'); $('#stick i').style.transform = ''; poeControles(); }
   TQ.olhar.delete(e.pointerId);
 }
 
@@ -4301,7 +4383,7 @@ async function inicia() {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     celular = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
-    if (celular) toqueOn = true;
+    if (celular || AJ.toque === 'sempre') toqueOn = true;
     prI = celular ? 3 : 5;
     carregando('Esperando as letras…', 0.03);
     await Promise.race([Promise.all([document.fonts.load('400 40px Bungee'), document.fonts.load('800 30px Rubik'), document.fonts.load('700 30px Rubik')]), new Promise(r => setTimeout(r, 2500))]).catch(() => {});

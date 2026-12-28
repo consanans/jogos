@@ -93,19 +93,42 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 #dica{position:absolute;left:50%;top:62%;transform:translateX(-50%);z-index:4;pointer-events:none;background:var(--vidro);border:1.5px solid var(--borda);border-radius:12px;padding:7px 12px;font:800 14px/1.2 var(--f-txt);white-space:nowrap}
 #dica kbd{display:inline-block;min-width:22px;margin-right:6px;background:var(--amarelo);color:var(--tinta);border:0;font:400 13px/1.3 var(--f-tit);text-align:center}
 
-/* o controle de toque: o direcional aparece onde o polegar encosta, na metade esquerda; o resto arrasta o olhar */
-#toque{position:absolute;inset:0;z-index:4;pointer-events:none}
-#stick{position:absolute;left:0;top:0;width:128px;height:128px;margin:-64px 0 0 -64px;border-radius:50%;border:2px solid rgba(255,243,227,.3);background:rgba(24,13,20,.25);opacity:0;transition:opacity .15s}
+/* o controle do celular deitado: o direcional sempre à vista na esquerda (o polegar pode encostar em qualquer
+   ponto da metade esquerda que ele vai junto), os botões na direita com nome embaixo, e arrastar o resto gira a câmera */
+#toque{position:absolute;inset:0;z-index:4;pointer-events:none;--k:1}
+#stick{position:absolute;left:0;top:0;width:calc(132px*var(--k));height:calc(132px*var(--k));margin:calc(-66px*var(--k)) 0 0 calc(-66px*var(--k));border-radius:50%;
+  border:2.5px solid rgba(255,243,227,.5);background:radial-gradient(circle,rgba(24,13,20,.32) 0 48%,rgba(24,13,20,.5) 49% 100%);opacity:.75;transition:opacity .15s}
+#stick::before{content:'';position:absolute;inset:9%;border-radius:50%;border:2px dashed rgba(255,243,227,.28)}
 #stick.on{opacity:1}
-#stick i{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,243,227,.45);border:2px solid rgba(255,243,227,.7)}
-#stick.corre i{background:rgba(245,192,46,.75);border-color:var(--amarelo)}
-.bt{position:absolute;pointer-events:auto;border-radius:50%;border:2.5px solid rgba(255,243,227,.4);background:rgba(24,13,20,.5);display:grid;place-items:center;font:800 12px/1.05 var(--f-txt);text-align:center;color:var(--creme);touch-action:none}
-.bt svg{width:30px;height:30px}
-.bt.on{background:rgba(245,192,46,.55);border-color:var(--amarelo)}
-#t-cipo{width:86px;height:86px;right:calc(22px + var(--sr));bottom:calc(26px + var(--sb));font-size:14px}
-#t-cipo.mira{border-color:var(--amarelo);box-shadow:0 0 0 3px rgba(245,192,46,.35)}
-#t-pula{width:66px;height:66px;right:calc(120px + var(--sr));bottom:calc(18px + var(--sb))}
-#t-acao{min-width:66px;height:46px;border-radius:14px;right:calc(22px + var(--sr));bottom:calc(124px + var(--sb));padding:0 12px;background:var(--amarelo);color:var(--tinta);border-color:var(--tinta);font:800 14px/1.1 var(--f-txt);max-width:60vw}
+#stick b{position:absolute;left:50%;transform:translateX(-50%);font:800 11px/1 var(--f-txt);color:var(--creme);opacity:.8;letter-spacing:.04em;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+#stick .st-n{top:6%}#stick .st-s{bottom:-22px}
+#stick i{position:absolute;left:50%;top:50%;width:calc(56px*var(--k));height:calc(56px*var(--k));margin:calc(-28px*var(--k)) 0 0 calc(-28px*var(--k));border-radius:50%;background:rgba(255,243,227,.6);border:2.5px solid var(--creme);box-shadow:0 2px 8px rgba(0,0,0,.35)}
+#stick.corre i{background:var(--amarelo);border-color:var(--tinta)}
+#stick.corre{border-color:var(--amarelo)}
+.bt{position:absolute;pointer-events:auto;border-radius:50%;border:2.5px solid rgba(255,243,227,.55);background:rgba(24,13,20,.55);display:grid;place-items:center;align-content:center;gap:1px;color:var(--creme);touch-action:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;box-shadow:0 2px 10px rgba(0,0,0,.3)}
+.bt svg{width:calc(30px*var(--k));height:calc(30px*var(--k));stroke-width:2.4}
+.bt span{font:800 calc(11px*var(--k))/1 var(--f-txt);letter-spacing:.03em}
+.bt.on{background:rgba(245,192,46,.7);border-color:var(--amarelo);color:var(--tinta);transform:scale(.94)}
+#t-cipo{width:calc(92px*var(--k));height:calc(92px*var(--k));right:calc(20px + var(--sr));bottom:calc(20px + var(--sb))}
+#t-cipo svg{width:calc(36px*var(--k));height:calc(36px*var(--k))}
+#t-cipo.mira{border-color:var(--amarelo);box-shadow:0 0 0 4px rgba(245,192,46,.4),0 2px 10px rgba(0,0,0,.3)}
+#t-pula{width:calc(72px*var(--k));height:calc(72px*var(--k));right:calc(20px + 104px*var(--k) + var(--sr));bottom:calc(14px + var(--sb))}
+#t-cam{width:calc(54px*var(--k));height:calc(54px*var(--k));right:calc(20px + 112px*var(--k) + var(--sr));bottom:calc(14px + 88px*var(--k) + var(--sb))}
+#t-cam svg{width:calc(22px*var(--k));height:calc(22px*var(--k))}
+#t-cam span{font-size:calc(9.5px*var(--k))}
+#t-acao{min-width:calc(84px*var(--k));height:calc(50px*var(--k));border-radius:16px;right:calc(20px + var(--sr));bottom:calc(26px + 148px*var(--k) + var(--sb));padding:0 14px;background:var(--amarelo);color:var(--tinta);border-color:var(--tinta);font:800 calc(14px*var(--k))/1.1 var(--f-txt);max-width:46vw;display:flex;align-items:center;justify-content:center;text-align:center}
+#t-olhar{position:absolute;right:calc(30% - 70px);top:46%;font:800 12px/1.3 var(--f-txt);color:var(--creme);text-align:center;opacity:.75;text-shadow:0 1px 3px rgba(0,0,0,.7);transition:opacity .8s;pointer-events:none}
+#t-olhar svg{display:block;margin:0 auto 4px;width:30px;height:30px}
+#t-olhar.some{opacity:0}
+/* celular em pé: o jogo pede pra deitar */
+#vira{position:absolute;inset:0;z-index:7;background:rgba(24,13,20,.94);display:grid;place-items:center;align-content:center;gap:16px;padding:24px;text-align:center;color:var(--creme)}
+#vira b{font:400 26px/1.1 var(--f-tit);color:var(--amarelo)}
+#vira p{margin:0;font:700 15px/1.4 var(--f-txt);max-width:300px}
+#vira .cel{width:64px;height:104px;border:4px solid var(--creme);border-radius:12px;animation:deita 2.2s ease-in-out infinite}
+@keyframes deita{0%,20%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
+@media (prefers-reduced-motion:reduce){#vira .cel{animation:none;transform:rotate(-90deg)}}
+#vira .bs{flex:none;padding:0 22px}
 
 /* os balões do povo e da guarda */
 #baloes{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
@@ -210,7 +233,8 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
 #carrega.erro .barra{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:560px){.relogio b{font-size:22px}.relogio small{display:none}.chip b{font-size:13.5px}.chip{padding:4px 7px 5px;max-width:150px}#mini{width:88px;height:88px}#missao{max-width:calc(100vw - 230px)}}
-@media (max-height:460px){#mini{width:82px;height:82px}#t-cipo{width:76px;height:76px}#t-pula{width:58px;height:58px;right:calc(106px + var(--sr))}#t-acao{bottom:calc(108px + var(--sb))}.relogio small{display:none}}
+@media (max-height:460px){#mini{width:82px;height:82px}.relogio small{display:none}#toque{--k:.88}}
+@media (max-height:340px){#toque{--k:.78}}
 </style>
 </head>
 <body>
@@ -231,6 +255,7 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
       <div class="dir">
         <div class="bts-topo">
           <button id="b-mapa" class="br" aria-label="Mapa"><svg class="i" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg></button>
+          <button id="b-cheia" class="br" aria-label="Tela cheia" hidden><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
           <button id="b-pausa" class="br" aria-label="Pausar"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
         </div>
         <canvas id="mini" aria-label="Mapinha: toca pra abrir o mapa"></canvas>
@@ -241,11 +266,14 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
     <div id="dica" hidden></div>
   </div>
   <div id="toque" hidden>
-    <div id="stick"><i></i></div>
+    <div id="stick" aria-hidden="true"><b class="st-n">correr</b><i></i><b class="st-s">andar</b></div>
+    <div id="t-olhar"><svg class="i" viewBox="0 0 24 24"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>arrasta aqui<br>pra girar a câmera</div>
     <button id="t-acao" class="bt" hidden></button>
-    <button id="t-pula" class="bt" aria-label="Pular"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg></button>
-    <button id="t-cipo" class="bt" aria-label="Cipó: segura pra agarrar">cipó</button>
+    <button id="t-cam" class="bt" aria-label="Câmera atrás do macaco"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg><span>câmera</span></button>
+    <button id="t-pula" class="bt" aria-label="Pular"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg><span>pular</span></button>
+    <button id="t-cipo" class="bt" aria-label="Cipó: segura pra agarrar"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v6c0 3-4 3-4 7a4 4 0 0 0 8 0"/><path d="M12 8c2 0 4 1 4 3"/></svg><span>cipó</span></button>
   </div>
+  <div id="vira" hidden><div class="cel"></div><b>Deita o celular</b><p>O Mão Leve é jogado com o celular deitado: o polegar esquerdo anda e o direito aperta os botões.</p><button id="b-vira" class="bs">Jogar em pé mesmo</button></div>
   <div id="toast" role="status" aria-live="polite"></div>
 
   <section id="inicio" class="tela" hidden>
@@ -302,6 +330,8 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
         <div><label for="a-sens">Sensibilidade do olhar</label><div class="faixa"><input type="range" id="a-sens" min="0.3" max="2.5" step="0.05"><output id="a-sens-v" for="a-sens"></output></div></div>
         <div><label class="liga" for="a-inv"><span>Inverter o olhar pra cima e pra baixo</span><input type="checkbox" id="a-inv"></label></div>
         <div><label class="liga" for="a-bal"><span>Balanço da cabeça andando<small>Desliga se der enjoo.</small></span><input type="checkbox" id="a-bal"></label></div>
+        <div><span class="rot">Controle na tela<small>No automático, aparece no celular e no tablet. Ligado, aparece sempre.</small></span><div class="seg" id="a-toque"><button data-v="auto">Automático</button><button data-v="sempre">Ligado</button></div></div>
+        <div><span class="rot">Tamanho dos botões</span><div class="seg" id="a-bt"><button data-v="0.85">Pequeno</button><button data-v="1">Médio</button><button data-v="1.18">Grande</button></div></div>
         <div><span class="rot">Motion blur<small>O borrão de velocidade quando o macaco voa ou vira a cabeça.</small></span><div class="seg" id="a-blur"><button data-v="0">Desligado</button><button data-v="1">Leve</button><button data-v="2">Forte</button></div></div>
         <div><span class="rot">Qualidade<small>Na automática, o jogo baixa a resolução sozinho se travar.</small></span><div class="seg" id="a-qual"><button data-v="auto">Automática</button><button data-v="leve">Leve</button><button data-v="media">Média</button><button data-v="bonita">Bonita</button></div></div>
       </div>

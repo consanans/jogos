@@ -887,7 +887,8 @@ let telaDeVolta = null;
 function mostra(id) {
   TELAS.forEach(k => { $('#' + k).hidden = k !== id; });
   const jogando = !id && !S.demo;
-  $('#hud').hidden = !jogando; $('#toque').hidden = !(jogando && toqueOn); $('#mira').hidden = !jogando;
+  $('#hud').hidden = !jogando; $('#toque').hidden = !(jogando && toqueOn); $('#mira').hidden = !jogando || AJ.cam === 3;
+  if (jogando) { poeControles(); confereVira(); } else { $('#vira').hidden = true; viraOn = false; $('#b-cheia').hidden = true; }
   if (id && document.pointerLockElement) document.exitPointerLock();
 }
 function novoDia(eDemo) {
@@ -963,7 +964,7 @@ function fechaMapa() { if (telaDeVolta === 'pausa') { modo = 'pausa'; mostra('pa
 function abreAjustes(de) {
   telaDeVolta = de; modo = 'ajustes'; mostra('ajustes');
   const seg = (id, v) => [...$(id).children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(v))));
-  seg('#a-cam', AJ.cam); seg('#a-blur', AJ.blur); seg('#a-qual', AJ.qual);
+  seg('#a-cam', AJ.cam); seg('#a-blur', AJ.blur); seg('#a-qual', AJ.qual); seg('#a-toque', AJ.toque); seg('#a-bt', AJ.bt);
   $('#a-dist').value = AJ.dist; $('#a-dist-v').textContent = Math.round(AJ.dist) + ' m'; $('#a-dist-l').hidden = AJ.cam !== 3;
   $('#a-fov').value = AJ.fov; $('#a-fov-v').textContent = AJ.fov + '°';
   $('#a-sens').value = AJ.sens; $('#a-sens-v').textContent = AJ.sens.toFixed(2).replace('.', ',') + '×';
@@ -1050,6 +1051,8 @@ function telas() {
   $('#b-denovo').onclick = comeca; $('#b-salvar').onclick = salvaFicha; $('#b-copiar').onclick = copiaPlacar;
   const seg = (id, k, conv) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; AJ[k] = conv(b.dataset.v); [...$(id).children].forEach(x => x.setAttribute('aria-pressed', String(x === b))); if (k === 'qual') aplicaQualidade(); guardaAjustes(); });
   seg('#a-cam', 'cam', Number); seg('#a-blur', 'blur', Number); seg('#a-qual', 'qual', String);
+  seg('#a-toque', 'toque', String); seg('#a-bt', 'bt', Number);
+  $('#a-toque').addEventListener('click', () => { if (AJ.toque === 'sempre') ligaToque(); });
   $('#a-cam').addEventListener('click', () => { trocaCamera(AJ.cam); $('#a-dist-l').hidden = AJ.cam !== 3; });
   $('#a-dist').oninput = e => { AJ.dist = +e.target.value; $('#a-dist-v').textContent = Math.round(AJ.dist) + ' m'; };
   $('#a-fov').oninput = e => { AJ.fov = +e.target.value; $('#a-fov-v').textContent = AJ.fov + '°'; };
@@ -1158,6 +1161,7 @@ window.__mao = {
   entrada: o => Object.assign(IN, o),
   pula: () => { IN.pula = true; },
   pausaTeste: () => pausa(true),
+  inAgora: () => ({ ...IN }),
   passo: (seg) => { const n = Math.round(seg / PASSO); for (let i = 0; i < n; i++) { if (i % 2 === 0) miraCipo(); passo(PASSO); } },
   quadro: () => { render(1 / 60); hud(1 / 60); marcadores(); },
   mira: () => { miraCipo(); return alvoAnc && { x: alvoAnc.x, y: alvoAnc.y, z: alvoAnc.z, tipo: alvoAnc.tipo }; },

@@ -15,7 +15,7 @@ const IN = { fx: 0, fz: 0, corre: false, pula: false, pulaSeg: false, cipo: fals
 
 // ---------- os ajustes, guardados no aparelho ----------
 // câmera: 3 = de cima (o padrão: o macaco visto de fora, de cima e de trás), 2 = atrás (mais baixa, com mira), 1 = primeira pessoa
-const AJ_PADRAO = { cam: 3, fov: 72, dist: matchMedia('(pointer: coarse)').matches ? 7 : 9, sens: 1, inv: false, bal: true, blur: 1, qual: 'auto' };
+const AJ_PADRAO = { toque: 'auto', bt: 1, cam: 3, fov: 72, dist: matchMedia('(pointer: coarse)').matches ? 7 : 9, sens: 1, inv: false, bal: true, blur: 1, qual: 'auto' };
 const PITCH = { 3: [-1.38, -0.3, -0.6], 2: [-1.0, 0.55, -0.22], 1: [-1.45, 1.45, -0.05] };   // limites do olhar e onde começa, por câmera
 let AJ = { ...AJ_PADRAO };
 function leAjustes() { try { AJ = { ...AJ_PADRAO, ...JSON.parse(localStorage.getItem('maoleve-ajustes2') || '{}') }; } catch (e) { AJ = { ...AJ_PADRAO }; } if (reduz && localStorage.getItem('maoleve-ajustes2') === null) AJ.blur = 0; }
@@ -579,7 +579,7 @@ function quadro(agora) {
   const dt = clamp((agora - (ult || agora)) / 1000, 0, 0.1); ult = agora;
   if (dt > 0) mediaDt = lerp(mediaDt, dt, 0.05);
   leOlhar(dt);
-  if (modo === 'jogo' || modo === 'inicio') {
+  if ((modo === 'jogo' && !viraOn) || modo === 'inicio') {
     acc += dt;
     let n = 0;
     while (acc >= PASSO && n < 24) { passo(PASSO); acc -= PASSO; n++; }
@@ -628,12 +628,19 @@ function render(dt) {
 
 // ---------- os controles ----------
 const TECLAS = new Set();
-let travado = false, semTrava = false, arrasto = null, jaTravou = false, jaPediuTrava = false;
+let travado = false, semTrava = false, arrasto = null, jaTravou = false, jaPediuTrava = false, camVira = null;
 function leOlhar(dt) {
   if (!S || S.demo || modo !== 'jogo') { IN.olhaX = IN.olhaY = 0; return; }
   const P = S.p;
   // as setas também olham (pra quem não tem mouse, ou o navegador não deixou travar)
   const kx = (TECLAS.has('ArrowRight') ? 1 : 0) - (TECLAS.has('ArrowLeft') ? 1 : 0), ky = (TECLAS.has('ArrowUp') ? 1 : 0) - (TECLAS.has('ArrowDown') ? 1 : 0);
+  if (IN.olhaX || kx) camVira = null;
+  if (camVira !== null) {
+    const d = Math.atan2(Math.sin(camVira - P.yaw), Math.cos(camVira - P.yaw));
+    P.yaw += d * Math.min(1, dt * 9);
+    const pa = (PITCH[AJ.cam] || PITCH[3])[2]; P.pitch = lerp(P.pitch, pa, Math.min(1, dt * 9));
+    if (Math.abs(d) < 0.01) camVira = null;
+  }
   P.yaw -= (IN.olhaX + kx * 2.4 * dt * 60 * 0.0042) * AJ.sens;
   const lim = PITCH[AJ.cam] || PITCH[3];
   P.pitch = clamp(P.pitch - (IN.olhaY - ky * 1.8 * dt * 60 * 0.0042) * AJ.sens * (AJ.inv ? -1 : 1), lim[0], lim[1]);
@@ -706,39 +713,80 @@ function controles() {
   };
   segura('#t-cipo', () => { IN.cipo = true; Som.liga(); }, () => { IN.cipo = false; });
   segura('#t-pula', () => { IN.pula = true; IN.pulaSeg = true; }, () => { IN.pulaSeg = false; });
-  $('#t-acao').addEventListener('click', () => faz());
+  segura('#t-cam', () => { camVira = S.p.rumo + Math.PI; Som.liga(); }, null);
+  // o botão de ação responde no encostar (o clique do celular demora e às vezes escapa no meio do arrasto)
+  segura('#t-acao', () => faz(), null);
+  $('#b-cheia').addEventListener('click', telaCheia);
+  $('#b-vira').addEventListener('click', () => { viraFora = true; confereVira(); });
+  addEventListener('orientationchange', () => setTimeout(confereVira, 250));
+  addEventListener('resize', () => { poeControles(); confereVira(); });
 }
 // o direcional que nasce onde o polegar encosta (metade esquerda) e o arrasto que olha (o resto)
 const TQ = { stick: null, olhar: new Map() };
 function ligaToque() {
   if (toqueOn) return;
   toqueOn = true;
-  if (modo === 'jogo') { $('#toque').hidden = false; $('#mira').hidden = false; $('#dica').hidden = true; }
+  if (modo === 'jogo') { $('#toque').hidden = false; $('#dica').hidden = true; poeControles(); confereVira(); }
+}
+// onde o direcional descansa: no canto de baixo à esquerda, longe da borda do celular (a barra de gesto do sistema)
+function restoStick() {
+  const k = AJ.bt || 1, cs = getComputedStyle(document.documentElement);
+  const sl = parseFloat(cs.getPropertyValue('--sl')) || 0, sb = parseFloat(cs.getPropertyValue('--sb')) || 0;
+  const kk = k * (innerHeight <= 340 ? 0.78 : innerHeight <= 460 ? 0.88 : 1);
+  return [sl + 30 + 66 * kk, innerHeight - sb - 30 - 66 * kk];
+}
+function poeControles() {
+  const t = $('#toque'), k = AJ.bt || 1;
+  t.style.setProperty('--k', String(k * (innerHeight <= 340 ? 0.78 : innerHeight <= 460 ? 0.88 : 1)));
+  if (!TQ.stick) { const [x, y] = restoStick(); $('#stick').style.transform = `translate(${x}px,${y}px)`; }
+  $('#b-cheia').hidden = !(toqueOn && document.fullscreenEnabled && !document.fullscreenElement && modo === 'jogo');
+  let olhou = false; try { olhou = !!localStorage.getItem('maoleve-olhou'); } catch (x) { /* ok */ }
+  if (olhou) $('#t-olhar').classList.add('some');
+}
+// tela cheia (onde o navegador deixa): some com a barra do navegador e trava deitado
+function telaCheia() {
+  const el = document.documentElement;
+  const r = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : null;
+  if (r && r.then) r.then(() => { try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } catch (e) { /* ok */ } poeControles(); }).catch(() => toast('O navegador não deixou pôr em tela cheia.', 2));
+}
+document.addEventListener('fullscreenchange', () => poeControles());
+// o celular em pé: pede pra deitar (dá pra jogar em pé mesmo, se a pessoa quiser)
+let viraFora = false, viraOn = false;
+function confereVira() {
+  viraOn = toqueOn && modo === 'jogo' && !viraFora && innerHeight > innerWidth * 1.05;
+  $('#vira').hidden = !viraOn;
+  if (viraOn) { IN.fx = IN.fz = 0; IN.cipo = false; }
 }
 function toqueDown(e) {
   if (modo !== 'jogo') return;
   Som.liga();
   if (!TQ.stick && e.clientX < innerWidth * 0.45) {
-    TQ.stick = { id: e.pointerId, x0: e.clientX, y0: e.clientY };
-    const s = $('#stick'); s.style.transform = `translate(${e.clientX}px,${e.clientY}px)`; s.classList.add('on');
-  } else TQ.olhar.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // perto do direcional, o polegar pega ele onde ele tá; longe, o direcional vai até o polegar
+    const [rx, ry] = restoStick(), perto = Math.hypot(e.clientX - rx, e.clientY - ry) < 80 * (AJ.bt || 1);
+    const x0 = perto ? rx : e.clientX, y0 = perto ? ry : clamp(e.clientY, 80, innerHeight - 50);
+    TQ.stick = { id: e.pointerId, x0, y0 };
+    const s = $('#stick'); s.style.transform = `translate(${x0}px,${y0}px)`; s.classList.add('on');
+    toqueMove(e);
+  } else { TQ.olhar.set(e.pointerId, { x: e.clientX, y: e.clientY }); $('#t-olhar').classList.add('some'); try { localStorage.setItem('maoleve-olhou', '1'); } catch (x) { /* ok */ } }
 }
 function toqueMove(e) {
   if (modo !== 'jogo') return;
   if (TQ.stick && TQ.stick.id === e.pointerId) {
-    let dx = (e.clientX - TQ.stick.x0) / 52, dy = (e.clientY - TQ.stick.y0) / 52;
+    const raio = 52 * (AJ.bt || 1);
+    let dx = (e.clientX - TQ.stick.x0) / raio, dy = (e.clientY - TQ.stick.y0) / raio;
+    if (Math.hypot(dx, dy) < 0.12) dx = dy = 0;   // a zona morta: o polegar parado não anda
     const L = Math.hypot(dx, dy); if (L > 1.25) { dx *= 1.25 / L; dy *= 1.25 / L; }
     IN.fx = clamp(dx, -1, 1); IN.fz = clamp(-dy, -1, 1);
     IN.corre = L > 0.9;
     $('#stick').classList.toggle('corre', IN.corre);
-    $('#stick i').style.transform = `translate(${dx * 38}px,${dy * 38}px)`;
+    $('#stick i').style.transform = `translate(${dx * 38 * (AJ.bt || 1)}px,${dy * 38 * (AJ.bt || 1)}px)`;
     return;
   }
   const o = TQ.olhar.get(e.pointerId);
   if (o) { IN.olhaX += (e.clientX - o.x) * 0.0058; IN.olhaY += (e.clientY - o.y) * 0.0058; o.x = e.clientX; o.y = e.clientY; }
 }
 function toqueUp(e) {
-  if (TQ.stick && TQ.stick.id === e.pointerId) { TQ.stick = null; IN.fx = IN.fz = 0; IN.corre = false; const s = $('#stick'); s.classList.remove('on', 'corre'); $('#stick i').style.transform = ''; }
+  if (TQ.stick && TQ.stick.id === e.pointerId) { TQ.stick = null; IN.fx = IN.fz = 0; IN.corre = false; const s = $('#stick'); s.classList.remove('on', 'corre'); $('#stick i').style.transform = ''; poeControles(); }
   TQ.olhar.delete(e.pointerId);
 }
 
@@ -755,7 +803,7 @@ async function inicia() {
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     celular = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
-    if (celular) toqueOn = true;
+    if (celular || AJ.toque === 'sempre') toqueOn = true;
     prI = celular ? 3 : 5;
     carregando('Esperando as letras…', 0.03);
     await Promise.race([Promise.all([document.fonts.load('400 40px Bungee'), document.fonts.load('800 30px Rubik'), document.fonts.load('700 30px Rubik')]), new Promise(r => setTimeout(r, 2500))]).catch(() => {});

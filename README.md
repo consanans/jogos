@@ -37,7 +37,8 @@ Cada jogo web é uma página só, sem nada pra instalar.
   feitas na hora, céu com dispersão e nuvens volumétricas, a cidade procedural com física, gente,
   partículas na GPU, pós-processamento com motion blur, som, missões e jogo); `node monta.mjs` junta tudo no
   `mao-leve.html`. Câmeras: de cima (o padrão), atrás e 1ª pessoa. Teste no Playwright (`teste.cjs`, 88 ok,
-  computador e celular): precisa do `playwright` e do `three@0.170.0` no `NODE_PATH`.
+  computador e celular; `teste-toque.cjs`, 48 ok, o controle do celular deitado com dedo de verdade): precisa
+  do `playwright` e do `three@0.170.0` no `NODE_PATH`.
 
 As páginas do mougus.com.br são estas com o "← Mougus", o favicon e o título do site em volta.
 
