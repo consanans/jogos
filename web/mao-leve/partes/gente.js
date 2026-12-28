@@ -6,17 +6,19 @@ function matsGente(T) {
   const pelo = (cor, brilho) => {
     const m = new THREE.MeshPhysicalMaterial({ map: T.pelo.map, normalMap: T.pelo.normalMap, roughnessMap: T.pelo.orm, color: new THREE.Color(cor), roughness: 1, sheen: 1, sheenRoughness: 0.45, sheenColor: new THREE.Color(brilho) });
     m.normalScale.set(0.9, 0.9);
-    return m;
+    return comSSS(m, '#FF9A5A', 0.22);   // a beira do pelo acende contra o sol
   };
   const tecido = cor => { const m = new THREE.MeshStandardMaterial({ map: T.tecido.map, normalMap: T.tecido.normalMap, roughnessMap: T.tecido.orm, color: new THREE.Color(cor), roughness: 1 }); m.normalScale.set(0.5, 0.5); return m; };
-  const pele = cor => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color('#FFD6C0'), sheenRoughness: 0.6 });
+  // a pele com bump (poro e ruga), e o cabelo do povo com bump de fio (no lugar do normal map: bump é altura pura)
+  const RUGAS = BUMP.rugas(), FIOS = BUMP.fios();
+  const pele = cor => { const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color('#FFD6C0'), sheenRoughness: 0.6, bumpMap: RUGAS, bumpScale: 0.9 }); return comSSS(m, '#FF6A4A', 0.55); };
   MAT = {
     pelo: pelo('#6E4428', '#D9A070'), peloEsc: pelo('#2C1A12', '#8A6048'), peloClaro: pelo('#E8C79A', '#FFF0D8'), peloGris: pelo('#9C8A80', '#F0E6E0'),
     cara: pele('#E3B58C'), mao: pele('#3A2418'),
     olho: new THREE.MeshPhysicalMaterial({ color: '#120A08', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05 }),
     brilho: new THREE.MeshBasicMaterial({ color: '#FFFFFF' }),
     tecido, pele,
-    cabelo: cor => new THREE.MeshStandardMaterial({ color: new THREE.Color(cor), roughness: 0.65, normalMap: T.pelo.normalMap }),
+    cabelo: cor => new THREE.MeshStandardMaterial({ color: new THREE.Color(cor), roughness: 0.6, bumpMap: FIOS, bumpScale: 1.4 }),
     metal: (cor, r = 0.3) => new THREE.MeshStandardMaterial({ color: new THREE.Color(cor), metalness: 1, roughness: r, roughnessMap: T.metal.orm }),
     plastico: (cor, r = 0.35) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: r, clearcoat: 0.6, clearcoatRoughness: 0.3 }),
     comida: (cor, r = 0.55) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: r, sheen: 0.3, sheenColor: new THREE.Color('#FFE2B0'), normalMap: T.terra.normalMap }),
@@ -37,7 +39,7 @@ function fazMacaco(o = {}) {
   raiz.rotation.order = 'ZYX';            // a rolagem (z) é no plano da tela, depois de virar de lado (y)
   const corpo = new THREE.Group(); raiz.add(corpo);
   // o macaco do jogador ganha cópias marcadas dos materiais (alfa 0: o motion blur não borra ele)
-  const mm = x => o.marca ? marcaPersonagem(x.clone()) : x;
+  const mm = x => { if (!o.marca) return x; const c = x.clone(); c.userData = {}; if (x.userData.sss) comSSS(c, ...x.userData.sss); return marcaPersonagem(c); };
   const pelo = mm(o.pelo || MAT.pelo), esc = mm(o.esc || MAT.peloEsc), claro = mm(o.claro || MAT.peloClaro);
   const C = { cara: mm(MAT.cara), mao: mm(MAT.mao), olho: mm(MAT.olho), brilho: mm(MAT.brilho), gris: mm(MAT.peloGris) };
   const tronco = malha(bola(0.2, 18, 14), pelo); tronco.scale.set(1, 1.32, 0.92); corpo.add(tronco);

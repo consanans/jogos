@@ -261,10 +261,19 @@ function poePessoa(v, C, i, o = {}) {
 }
 const vw = new THREE.Vector3();
 function posePovo(t) {
+  const cp = camera.position;
   for (const v of povo) {
     if (!v.ativo) continue;
     const g = v.g;
     g.position.set(v.x, v.y, v.z);
+    // LOD do povo: longe da câmera (e longe do macaco) não anima, mais longe ainda nem aparece; atrás de prédio também não
+    const dc = Math.hypot(v.x - cp.x, v.z - cp.z), dp = Math.hypot(v.x - S.p.p.x, v.z - S.p.p.z);
+    g.visible = dc < 150 && !v.oclu;
+    if (dc > 70 && dp > 25) {
+      // sem animar: o item fica na altura da mão, aproximado (ninguém pega nada dessa distância, mas quem vai até lá precisa saber onde tá)
+      if (v.temItem && v.esperto <= 0) { v.ix = v.x; v.iy = v.y + 0.95; v.iz = v.z; } else v.iy = -99;
+      continue;
+    }
     const olha = v.estado === 'bravo' || v.estado === 'aponta';
     const alvoR = olha ? Math.atan2(S.p.p.x - v.x, S.p.p.z - v.z) : v.rumo;
     let dr = alvoR - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * 0.15;
@@ -347,7 +356,7 @@ function passoGuardas(dt) {
     if (g.estado === 'vai') {
       g.tVai -= dt;
       const ax = -dx / (dh || 1), az = -dz / (dh || 1); anda(g, ax, az, 1.6, dt);
-      if (g.tVai <= 0 || dh > 120) { cena.remove(g.g); guardas.splice(i, 1); }
+      if (g.tVai <= 0 || dh > 120) { POOLS.guarda.solta(g.g); guardas.splice(i, 1); }
       continue;
     }
     if (g.pegou > 0) { g.pegou -= dt; if (g.pegou <= 0) { g.estado = 'vai'; g.tVai = 8; } continue; }
@@ -373,7 +382,7 @@ function passoGuardas(dt) {
     n.t += dt; n.v.y -= 9 * dt; n.p.addScaledVector(n.v, dt);
     n.g.position.copy(n.p); n.g.lookAt(tmp.copy(n.p).add(n.v));
     if (P.preso <= 0 && P.inv <= 0 && n.p.distanceTo(pc) < 1.15) { pego(n); continue; }
-    if (n.t > 1.6 || n.p.y < chaoEm(n.p.x, n.p.z, n.p.y) - 0.2) { cena.remove(n.g); redes.splice(i, 1); }
+    if (n.t > 1.6 || n.p.y < chaoEm(n.p.x, n.p.z, n.p.y) - 0.2) { POOLS.rede.solta(n.g); redes.splice(i, 1); }
   }
 }
 function anda(g, ax, az, vel, dt) {
@@ -390,9 +399,9 @@ function chamaGuarda() {
     if (Math.abs(x) > MAPA - 6 || Math.abs(z) > MAPA - 6 || naAgua(x, z)) continue;
     let dentro = false; FIS.perto(x, z, 0.4, (o, t) => { if (t === 'b' && o.y1 > 0.6 && x > o.x0 - 0.4 && x < o.x1 + 0.4 && z > o.z0 - 0.4 && z < o.z1 + 0.4) dentro = true; });
     if (dentro) continue;
-    const g = { g: fazGuarda(), p: V3(x, baseChao(x, z), z), v: V0(), ult: V3(x, 0, z), cd: 1.6, mira: 0, fase: 0, pegou: 0, falaCd: 0, tTrava: 1, desvio: 0, lado: 1, estado: 'corre', rumo: 0, tVai: 0 };
-    g.g.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    cena.add(g.g); guardas.push(g);
+    if (!POOLS.guarda) POOLS.guarda = new Pool(() => { const m = fazGuarda(); m.traverse(o => { if (o.isMesh) o.castShadow = true; }); return m; }, m => cena.remove(m));
+    const g = { g: POOLS.guarda.pega(), p: V3(x, baseChao(x, z), z), v: V0(), ult: V3(x, 0, z), cd: 1.6, mira: 0, fase: 0, pegou: 0, falaCd: 0, tTrava: 1, desvio: 0, lado: 1, estado: 'corre', rumo: 0, tVai: 0 };
+    g.g.visible = true; cena.add(g.g); guardas.push(g);
     S.guardaCd = 4;
     Som.apito(); fala(g.g, FALA_GUARDA.ve[guardas.length % FALA_GUARDA.ve.length], 'guarda', 2.4, 2.1); g.falaCd = 6;
     return;
@@ -402,7 +411,8 @@ function jogaRede(g, pc, dh) {
   const T2 = clamp(dh / 15, 0.36, 0.72), ini = V3(g.p.x, g.p.y + 2.0, g.p.z);
   const alvo = pc.clone().addScaledVector(S.p.v, T2 * 0.85);
   const v = alvo.sub(ini).divideScalar(T2); v.y += 0.5 * 9 * T2;
-  const n = { p: ini, v, t: 0, g: fazRedeVoando() }; n.g.position.copy(ini); cena.add(n.g); redes.push(n);
+  if (!POOLS.rede) POOLS.rede = new Pool(fazRedeVoando, g => cena.remove(g));
+  const n = { p: ini, v, t: 0, g: POOLS.rede.pega() }; n.g.position.copy(ini); n.g.scale.setScalar(1); cena.add(n.g); redes.push(n);
   g.cd = Math.max(1.4, 3 - S.alerta * 0.3);
   Som.rede();
 }
@@ -422,7 +432,7 @@ function pego(n) {
 }
 function soltoDaRede() {
   const P = S.p; P.inv = 2.6; P.estado = 'chao';
-  redes.forEach(n => cena.remove(n.g)); redes = [];
+  redes.forEach(n => POOLS.rede.solta(n.g)); redes = [];
   toast('Escapou da rede. <b>Corre!</b>', 1.6);
 }
 
@@ -672,17 +682,19 @@ function faz() { const a = acaoAgora(); if (a) a.fn(); }
 
 // ---------- os balões, os números que sobem e o aviso do meio ----------
 const baloes = [];
+POOLS.balao = new Pool(() => document.createElement('div'), el => el.remove());
+POOLS.mais = new Pool(() => document.createElement('div'), el => el.remove());
 function fala(obj, txt, tipo, dur, alt) {
   if (!obj || modo === 'carrega') return;
-  const ant = baloes.find(b => b.obj === obj); if (ant) { ant.el.remove(); baloes.splice(baloes.indexOf(ant), 1); }
-  const el = document.createElement('div'); el.className = 'balao' + (tipo ? ' ' + tipo : ''); el.textContent = txt;
+  const ant = baloes.find(b => b.obj === obj); if (ant) { POOLS.balao.solta(ant.el); baloes.splice(baloes.indexOf(ant), 1); }
+  const el = POOLS.balao.pega(); el.className = 'balao' + (tipo ? ' ' + tipo : ''); el.textContent = txt; el.style.opacity = 0;
   $('#baloes').appendChild(el);
   baloes.push({ obj, el, t: dur || 2.4, alt: alt || 2 });
-  while (baloes.length > 4) { baloes[0].el.remove(); baloes.shift(); }
+  while (baloes.length > 4) { POOLS.balao.solta(baloes[0].el); baloes.shift(); }
 }
 const flutuantes = [];
 function flutua(x, y, z, txt, menos) {
-  const el = document.createElement('div'); el.className = 'mais' + (menos ? ' menos' : ''); el.textContent = txt;
+  const el = POOLS.mais.pega(); el.className = 'mais' + (menos ? ' menos' : ''); el.textContent = txt; el.style.opacity = 0;
   $('#baloes').appendChild(el); flutuantes.push({ el, p: V3(x, y, z), t: 1.3 });
 }
 let toastT = 0;
@@ -692,7 +704,7 @@ function telaDe(p) { proj.copy(p).project(camera); return [(proj.x * 0.5 + 0.5) 
 function atualizaBaloes(dt) {
   for (let i = baloes.length - 1; i >= 0; i--) {
     const b = baloes[i]; b.t -= dt;
-    if (b.t <= 0 || !b.obj.parent || !b.obj.visible) { b.el.remove(); baloes.splice(i, 1); continue; }
+    if (b.t <= 0 || !b.obj.parent || !b.obj.visible) { POOLS.balao.solta(b.el); baloes.splice(i, 1); continue; }
     b.obj.getWorldPosition(vw); vw.y += b.alt;
     const [x, y, ok] = telaDe(vw);
     const dentro = ok && x > -20 && x < innerWidth + 20 && y > 40 && y < innerHeight + 40 && vw.distanceTo(camera.position) < 60;
@@ -701,7 +713,7 @@ function atualizaBaloes(dt) {
   }
   for (let i = flutuantes.length - 1; i >= 0; i--) {
     const f = flutuantes[i]; f.t -= dt; f.p.y += dt * 0.9;
-    if (f.t <= 0) { f.el.remove(); flutuantes.splice(i, 1); continue; }
+    if (f.t <= 0) { POOLS.mais.solta(f.el); flutuantes.splice(i, 1); continue; }
     const [x, y, ok] = telaDe(f.p);
     f.el.style.transform = `translate(${x}px,${y}px) translate(-50%,-50%) scale(${1 + (1.3 - f.t) * 0.2})`;
     f.el.style.opacity = ok ? Math.min(1, f.t * 2) : 0;
@@ -894,7 +906,7 @@ function mostra(id) {
 function novoDia(eDemo) {
   // limpa o que ficou do dia anterior
   if (S && S.missao) acabaMissao();
-  guardas.forEach(g => cena.remove(g.g)); guardas = []; redes.forEach(n => cena.remove(n.g)); redes = [];
+  guardas.forEach(g => POOLS.guarda.solta(g.g)); guardas = []; redes.forEach(n => POOLS.rede.solta(n.g)); redes = [];
   voando.forEach(f => cena.remove(f.mesh)); voando = [];
   if (S && S.p && S.p.carga) S.p.carga.forEach(c => c.mesh.parent && c.mesh.parent.remove(c.mesh));
   povo.forEach(v => { v.ativo = false; v.g.visible = false; v.alvo = false; });
@@ -1188,3 +1200,6 @@ window.__fis = FIS;
 window.__maoCam = () => camera.position.clone();
 window.__maoBandeiras = () => Object.keys(bandeirasM).length;
 window.__maoTipos = TIPOS;
+window.__maoPos = () => ({ ...pos.ms, nivel: pos.nivel });
+window.__maoInfo = () => ({ ...pos.cenaInfo, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, esp: ESP.n, ocl: [OCL.testes, OCL.tapados], quant: [QUANT.malhas, QUANT.antes, QUANT.depois], pools: Object.fromEntries(Object.entries(POOLS).map(([k, p]) => [k, [p.criados, p.reusados]])) });
+window.__maoRefl = () => { const rt = refl.rt, w = rt.width, h = rt.height, a = new Uint16Array(w * h * 4); renderer.readRenderTargetPixels(rt, 0, 0, w, h, a); const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h); for (let i = 0; i < w * h; i++) { const y = h - 1 - Math.floor(i / w), j = (y * w + i % w) * 4; for (let k = 0; k < 3; k++) im.data[j + k] = Math.min(255, Math.pow(THREE.DataUtils.fromHalfFloat(a[i * 4 + k]) * 0.8, 1 / 2.2) * 255); im.data[j + 3] = 255; } x.putImageData(im, 0, 0); return c.toDataURL(); };

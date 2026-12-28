@@ -110,6 +110,8 @@ function forno(tam, fn, forca = 2.5) {
 const hex = h => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255];
 const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
+// as faixas da trim sheet (de baixo pra cima, em v), com folga entre elas pro mipmap não misturar
+const TRIM_FAIXAS = { terreo: [0.01, 0.21], esc: [0.23, 0.39], res: [0.41, 0.57], set: [0.59, 0.75], corn: [0.77, 0.87], lisa: [0.89, 0.99] };
 const RECEITAS = {
   // casca de árvore: fendas em pé, placas e um líquen cinza (o líquen de verdade puxa pro verde; aqui não)
   casca: () => {
@@ -134,12 +136,11 @@ const RECEITAS = {
     return [512, (u, v) => {
       const [d1, d2, id] = c(u, v);
       // sem pedrisco: visto de cima, cada pedrinha virava um botão na trilha; a terra fica só com o pisado (as células)
-      const pisado = sstep(0.1, 0.42, d2 - d1), pedra = 0;
+      const pedra = 0;
       const n = f(u, v), mm = m(u, v), qq = q(u, v);
       let col = mix3(A, B, n * 0.8 + mm * 0.2 + (qq - 0.5) * 0.5);
       col = mix3(col, P, pedra * 0.3);
-      col = mix3(col, A, (1 - pisado) * 0.05);
-      const h = n * 0.5 + pisado * 0.015 + mm * 0.15;
+      const h = n * 0.5 + mm * 0.15;
       return [col[0], col[1], col[2], h, 0.94, 0];
     }, 2.2];
   },
@@ -251,13 +252,80 @@ const RECEITAS = {
       return [k, k, k, moldura ? 0.6 : laje ? 0.8 : 0.7 + n * 0.1, 0.82, 0, [0, 0, 0]];
     }, 2.0];
   },
-  asfalto: () => {
-    const f = fbmT(121, 6, 4), g = fbmT(122, 64, 1), t = fbmT(123, 3, 3);
+  // a trim sheet das fachadas: uma textura só, em faixas horizontais, e o prédio é montado escolhendo a faixa de cada
+  // pedaço (o térreo de loja, o andar de escritório, o residencial de veneziana, o dos anos 70 de pastilha, a cornija
+  // e a empena lisa). A faixa repete na horizontal (8 vãos de 3,2 m por volta) e cada andar pega o seu deslocamento:
+  // o prédio inteiro sai de uma textura de 512 px, com a janela acesa de noite variando de andar pra andar.
+  trim: () => {
+    const f = fbmT(141, 8, 3), g = fbmT(142, 4, 3), rr = rng(143), pas = fbmT(144, 64, 1);
+    const acesa = []; for (let i = 0; i < 64; i++) acesa.push(rr() < 0.36 ? (rr() < 0.72 ? [1, 0.72, 0.42] : [0.86, 0.9, 1]) : [0, 0, 0]);
+    const loja = []; for (let i = 0; i < 8; i++) loja.push(rr() < 0.75);
+    const toldo = [[0.86, 0.22, 0.28], [0.25, 0.42, 0.86], [0.95, 0.72, 0.2], [0.62, 0.3, 0.75], [0.88, 0.4, 0.2], [0.2, 0.2, 0.24], [0.9, 0.5, 0.62], [0.3, 0.55, 0.9]];
+    const F = TRIM_FAIXAS;
     return [512, (u, v) => {
-      const n = f(u, v), pedra = Math.pow(g(u, v), 5), mancha = sstep(0.55, 0.75, t(u, v));
-      const k = 0.17 + n * 0.08 + pedra * 0.25 - mancha * 0.05;
-      return [k * 1.05, k, k * 1.02, n * 0.3 + pedra * 0.5, 0.88 - mancha * 0.25, 0];
-    }, 1.4];
+      const n = f(u, v), sz = g(u, v);
+      const bx = u * 8, ix = Math.floor(bx) % 8, fx = bx - Math.floor(bx);
+      const faixa = Object.keys(F).find(k => v >= F[k][0] - 0.005 && v < F[k][1] + 0.005) || 'lisa';
+      const [v0, v1] = F[faixa], fy = clamp((v - v0) / (v1 - v0), 0, 1);
+      const parede = (k0, rug) => { const k = k0 + (n - 0.5) * 0.1 - sstep(0.62, 0.9, sz) * 0.06 * (1 - fy); return [k, k * 0.99, k * 0.98, 0.6 + n * 0.08, rug, 0, [0, 0, 0]]; };
+      const vidro = (lit, a) => { const r2 = 0.12 + (1 - fy) * 0.12 + (n - 0.5) * 0.04; return [r2 * 0.8, r2 * 0.84, r2 * 1.06, 0.2, 0.07, 0, lit.map(c => c * (a || 1) * 0.7 * (0.75 + n * 0.5))]; };
+      if (faixa === 'terreo') {
+        if (fy < 0.06) return [0.32, 0.3, 0.3, 0.7, 0.8, 0, [0, 0, 0]];                       // o rodapé de granito
+        if (fy > 0.95) return parede(0.8, 0.8);
+        if (fy > 0.78) {   // o letreiro: a placa na cor da loja com quatro ou cinco letras grossas
+          const c = toldo[(ix + 3) % 8], placa = fx > 0.08 && fx < 0.92 && fy > 0.8 && fy < 0.93;
+          const lx = (fx - 0.16) / 0.68, letra = placa && lx > 0 && lx < 1 && fy > 0.83 && fy < 0.9 && (lx * 5 % 1) < 0.72;
+          if (letra) return [0.97, 0.95, 0.9, 0.7, 0.5, 0, loja[ix] ? [0.9, 0.7, 0.45] : [0, 0, 0]];
+          if (placa) return [c[0] * 0.9 + 0.08, c[1] * 0.9 + 0.08, c[2] * 0.9 + 0.08, 0.62, 0.45, 0, [0, 0, 0]];
+          return parede(0.86, 0.8);
+        }
+        if (fy > 0.64) { const c = toldo[ix], lista = (fx * 4 | 0) % 2 ? c : [0.95, 0.93, 0.9], borda = fy < 0.67; const k = borda ? 0.82 : 1; return [lista[0] * k, lista[1] * k, lista[2] * k, 0.75 + Math.sin(fx * 25.1) * 0.06 - (borda ? 0.1 : 0), 0.85, 0, [0, 0, 0]]; }   // o toldo listrado (com a beira dobrada)
+        const porta = ix % 4 === 1 && fx > 0.3 && fx < 0.7;
+        const montante = Math.abs(fx - 0.5) > 0.47 || (!porta && Math.abs(fx - 0.5) < 0.012) || fy < 0.09 || Math.abs(fy - 0.52) < 0.012;
+        if (montante) return [0.18, 0.17, 0.18, 0.62, 0.4, 0.6, [0, 0, 0]];
+        // a vitrine: o reflexo do céu em cima, a prateleira com a mercadoria colorida embaixo
+        if (!porta && fy < 0.3 && fy > 0.14) { const c = toldo[(ix * 5 + (fx * 7 | 0)) % 8], k = 0.35 + (n - 0.5) * 0.2; return [c[0] * k, c[1] * k, c[2] * k, 0.4, 0.5, 0, loja[ix] ? [c[0] * 0.3, c[1] * 0.3, c[2] * 0.3] : [0, 0, 0]]; }
+        return vidro(loja[ix] ? [0.62, 0.48, 0.32] : [0, 0, 0], porta ? 0.6 : 1);
+      }
+      if (faixa === 'esc') {
+        if (fy < 0.3 || fy > 0.94) return parede(0.84, 0.82);
+        if (Math.abs((fx * 2 % 1) - 0.5) > 0.47 || Math.abs(fy - 0.33) < 0.025) return [0.3, 0.3, 0.33, 0.62, 0.35, 0.7, [0, 0, 0]];
+        return vidro(acesa[(ix * 3) % 64]);
+      }
+      if (faixa === 'res') {
+        const jan = fx > 0.22 && fx < 0.78 && fy > 0.28 && fy < 0.86;
+        if (fy > 0.22 && fy < 0.28 && fx > 0.18 && fx < 0.82) return [0.9, 0.88, 0.85, 0.75, 0.6, 0, [0, 0, 0]];   // o peitoril
+        if (!jan) return parede(fx > 0.18 && fx < 0.82 && fy > 0.24 && fy < 0.9 ? 0.74 : 0.86, 0.85);
+        if (fy > 0.6) { const ripa = (fy * 40 | 0) % 2; const k = ripa ? 0.78 : 0.64; return [k, k * 0.96, k * 0.9, 0.55 + ripa * 0.05, 0.7, 0, [0, 0, 0]]; }   // a veneziana meio fechada
+        return vidro(acesa[(ix * 5 + 1) % 64]);
+      }
+      if (faixa === 'set') {
+        const jan = fx > 0.15 && fx < 0.85 && fy > 0.18 && fy < 0.86, mold = !jan && fx > 0.1 && fx < 0.9 && fy > 0.13 && fy < 0.9;
+        if (mold) return [0.36, 0.26, 0.2, 0.75, 0.5, 0, [0, 0, 0]];                       // a esquadria marrom grossa
+        if (jan) return Math.abs(fx - 0.5) < 0.015 ? [0.36, 0.26, 0.2, 0.7, 0.5, 0, [0, 0, 0]] : vidro(acesa[(ix * 7 + 2) % 64]);
+        const px = (u * 8 * 14) % 1, py = (fy * 12) % 1, rej = px < 0.12 || py < 0.12;     // a pastilha
+        const k = rej ? 0.6 : 0.8 + (pas(u, v) - 0.5) * 0.18;
+        return [k, k * 0.98, k * 0.96, rej ? 0.4 : 0.55, rej ? 0.9 : 0.3, 0, [0, 0, 0]];
+      }
+      if (faixa === 'corn') {
+        if (fy < 0.3) { const dente = (fx * 16 % 1) < 0.55; const k = dente ? 0.9 : 0.62; return [k, k, k * 0.98, dente ? 0.8 : 0.5, 0.8, 0, [0, 0, 0]]; }   // os dentículos
+        if (fy < 0.36 || (fy > 0.86 && fy < 0.92)) return [0.66, 0.65, 0.64, 0.55, 0.8, 0, [0, 0, 0]];
+        return parede(0.9, 0.8);
+      }
+      // a empena lisa, com a mancha de chuva escorrendo
+      const esc2 = sstep(0.5, 0.9, f(u * 0.5, v * 0.1)) * 0.1;
+      return parede(0.86 - esc2, 0.88);
+    }, 2.2];
+  },
+  asfalto: () => {
+    // asfalto gasto: o grão miúdo da brita (células pequenas e redondas, não quadradinho), a trinca fina e a mancha de óleo
+    const f = fbmT(121, 6, 4), c = celulas(96, 122), t = fbmT(123, 3, 3), tr = fbmT(124, 5, 4);
+    return [512, (u, v) => {
+      const n = f(u, v), [d1, , id] = c(u, v), brita = sstep(0.32, 0.1, d1) * (0.4 + ((id * 9301) % 1) * 0.6);
+      const mancha = sstep(0.58, 0.78, t(u, v)), trinca = sstep(0.018, 0.0, Math.abs(tr(u, v) - 0.5));
+      const k = 0.15 + n * 0.06 + brita * 0.14 - mancha * 0.05 - trinca * 0.06;
+      return [k * 1.06, k * 1.0, k * 0.97, n * 0.25 + brita * 0.22 - trinca * 0.4, 0.9 - mancha * 0.3, 0];
+    }, 1.6];
   },
   // calçada de placa de concreto de 50 cm, com a junta e o desgaste
   calcada: () => {
@@ -308,6 +376,79 @@ const RECEITAS = {
     return [256, (u, v) => { const n = f(u, v); return [0.3, 0.4, 0.6, n, 0.06, 0]; }, 1.8];
   },
 };
+// ---- mesh quantization: a posição vira Int16 (relativa ao centro da malha, com a escala no objeto), a normal
+// vira Int8 e a cor do vértice Uint8. Cada vértice sai de 44 pra 20 bytes na memória da placa de vídeo.
+const QUANT = { antes: 0, depois: 0, malhas: 0 };
+function quantiza(mesh) {
+  const g = mesh.geometry; if (!g || g.userData.quantizada) return mesh;
+  g.computeBoundingBox();
+  const b = g.boundingBox, c = b.getCenter(V0()), t = b.getSize(V0()), s = Math.max(t.x, t.y, t.z) / 2 || 1;
+  const bytes = () => Object.values(g.attributes).reduce((a, x) => a + x.array.byteLength, 0) + (g.index ? g.index.array.byteLength : 0);
+  QUANT.antes += bytes();
+  const p = g.attributes.position.array, n = p.length / 3, qp = new Int16Array(n * 3);
+  for (let i = 0; i < n; i++) { qp[i * 3] = Math.round((p[i * 3] - c.x) / s * 32767); qp[i * 3 + 1] = Math.round((p[i * 3 + 1] - c.y) / s * 32767); qp[i * 3 + 2] = Math.round((p[i * 3 + 2] - c.z) / s * 32767); }
+  g.setAttribute('position', new THREE.BufferAttribute(qp, 3, true));
+  if (g.attributes.normal) { const a = g.attributes.normal.array, q = new Int8Array(a.length); for (let i = 0; i < a.length; i++) q[i] = Math.round(clamp(a[i], -1, 1) * 127); g.setAttribute('normal', new THREE.BufferAttribute(q, 3, true)); }
+  if (g.attributes.color) { const a = g.attributes.color.array, q = new Uint8Array(a.length); for (let i = 0; i < a.length; i++) q[i] = Math.round(clamp(a[i], 0, 1) * 255); g.setAttribute('color', new THREE.BufferAttribute(q, 3, true)); }
+  mesh.position.copy(c); mesh.scale.setScalar(s); mesh.updateMatrixWorld();
+  g.boundingBox = null; g.computeBoundingBox(); g.computeBoundingSphere();
+  g.userData.quantizada = true;
+  QUANT.depois += bytes(); QUANT.malhas++;
+  return mesh;
+}
+
+// ---- object pooling: o que nasce e morre toda hora (balão de fala, número que sobe, rede, guarda) não é criado de
+// novo: volta pra uma fila e é reusado. Sem lixo pro coletor de memória, sem engasgo no meio da perseguição.
+class Pool {
+  constructor(cria, reseta) { this.livres = []; this.cria = cria; this.reseta = reseta; this.criados = 0; this.reusados = 0; }
+  pega() { const o = this.livres.pop(); if (o) { this.reusados++; return o; } this.criados++; return this.cria(); }
+  solta(o) { if (this.reseta) this.reseta(o); this.livres.push(o); }
+}
+const POOLS = {};
+
+// ---- mexer no shader do three sem perder o que outro já mexeu ----
+function encadeia(mat, fn, chave) {
+  const a = mat.onBeforeCompile, k0 = mat.userData.chaveShader || '';
+  mat.onBeforeCompile = (sh, r) => { if (a && a !== THREE.Material.prototype.onBeforeCompile) a.call(mat, sh, r); fn(sh); };
+  mat.userData.chaveShader = k0 + '|' + chave;
+  mat.customProgramCacheKey = () => mat.userData.chaveShader;
+  mat.needsUpdate = true;
+  return mat;
+}
+// ---- a translucidez (subsurface scattering barato): a luz do sol atravessa a folha fina, a orelha e a beira do pelo ----
+// Quem olha contra o sol vê a copa acender por dentro (a parte de trás, que o sol bate, empresta a cor pra frente),
+// e o lado da sombra não fica preto: a luz "embrulha" um pouco (wrap lighting).
+const SSS = { uni: { uSssDir: { value: new THREE.Vector3(0, 1, 0) }, uSssLuz: { value: new THREE.Color(1, 1, 1) } } };
+function comSSS(mat, cor, forca) {
+  mat.userData.sss = [cor, forca];
+  return encadeia(mat, sh => {
+    sh.uniforms.uSssDir = SSS.uni.uSssDir; sh.uniforms.uSssLuz = SSS.uni.uSssLuz;
+    sh.uniforms.uSssCor = { value: new THREE.Color(cor) }; sh.uniforms.uSssForca = { value: forca };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uSssDir, uSssLuz, uSssCor; uniform float uSssForca;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      { vec3 Vs = normalize(vViewPosition), Ls = normalize(uSssDir);
+        float atras = pow(clamp(dot(Vs, -Ls), 0.0, 1.0), 3.0);
+        float embrulha = clamp(dot(-normal, Ls) * 0.6 + 0.4, 0.0, 1.0) * (1.0 - clamp(dot(normal, Ls), 0.0, 1.0));
+        reflectedLight.directDiffuse += diffuseColor.rgb * uSssCor * uSssLuz * (atras * 0.85 + embrulha * 0.4) * uSssForca; }`);
+  }, 'sss');
+}
+// ---- texturas de bump (só altura, em tons de cinza): o three tira o relevo da derivada delas na tela ----
+function bumpTex(tam, fn, rep) {
+  const px = new Uint8Array(tam * tam * 4);
+  for (let y = 0; y < tam; y++) for (let x = 0; x < tam; x++) { const h = clamp(fn((x + 0.5) / tam, (y + 0.5) / tam), 0, 1) * 255, i = (y * tam + x) * 4; px[i] = px[i + 1] = px[i + 2] = h; px[i + 3] = 255; }
+  const t = new THREE.DataTexture(px, tam, tam, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+  if (rep) t.repeat.set(rep, rep);
+  t.needsUpdate = true;
+  return t;
+}
+const BUMP = {
+  // os fios de cabelo: listras finas na direção do fio, com o fio solto atravessado de vez em quando
+  fios: () => { const f = fbmT(501, 64, 2), g = fbmT(502, 4, 3); return bumpTex(256, (u, v) => 0.5 + (f(u * 0.25, v * 4) - 0.5) * 1.6 + (g(u, v) - 0.5) * 0.3, 3); },
+  // a pele: poro, ruga fina e a dobra (a cara e a mão do macaco, o rosto do povo)
+  rugas: () => { const f = fbmT(511, 24, 3), c = celulas(40, 512), r = fbmT(513, 6, 4); return bumpTex(256, (u, v) => { const [d1] = c(u, v); return 0.55 + (f(u, v) - 0.5) * 0.5 - sstep(0.12, 0.0, d1) * 0.25 - sstep(0.03, 0.0, Math.abs(r(u, v) - 0.5)) * 0.3; }, 2); },
+};
+
 async function assaTexturas(passo) {
   const T = {}, nomes = Object.keys(RECEITAS);
   for (let i = 0; i < nomes.length; i++) {

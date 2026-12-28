@@ -33,12 +33,20 @@ Cada jogo web é uma página só, sem nada pra instalar.
   Playwright: `teste.cjs` e `teste2.cjs`.
 - `web/gambiarra/gambiarra.html`: a página inteira (o Matter.js 0.19.0 vem do cdnjs).
 - `web/no`: `no.html` e o teste `teste.cjs`.
-- `web/mao-leve`: 3D com o three.js 0.170.0 (do jsdelivr). O código em partes (`partes/`: base e texturas PBR
-  feitas na hora, céu com dispersão e nuvens volumétricas, a cidade procedural com física, gente,
-  partículas na GPU, pós-processamento com motion blur, som, missões e jogo); `node monta.mjs` junta tudo no
-  `mao-leve.html`. Câmeras: de cima (o padrão), atrás e 1ª pessoa. Teste no Playwright (`teste.cjs`, 88 ok,
-  computador e celular; `teste-toque.cjs`, 48 ok, o controle do celular deitado com dedo de verdade): precisa
-  do `playwright` e do `three@0.170.0` no `NODE_PATH`.
+- `web/mao-leve`: 3D com o three.js 0.170.0. O código em partes (`partes/`: base e texturas PBR feitas na hora,
+  céu com dispersão e nuvens volumétricas, a cidade procedural com física, gente, partículas na GPU,
+  pós-processamento, som, missões, otimização e jogo). `npm install` e `node monta.mjs` juntam tudo no
+  `mao-leve.html`, com o three embutido pelo esbuild (tree shaking: entra 514 KB dos 675 KB do three; com
+  `--cdn`, ou sem o esbuild, o three vem do jsdelivr). Câmeras: de cima (o padrão), atrás e 1ª pessoa.
+  O gráfico: ruído procedural nas texturas (normal, bump e rugosidade), céu em HDR que vira a luz do ambiente,
+  sombra macia, AO em tela, raios de sol volumétricos (o raio anda no mapa de sombra), bloom, profundidade de
+  campo, color grade por hora do dia, reflexo planar no Igapó, luz atravessando folha, pelo e pele (SSS),
+  luz assada no chão (o canto escuro do pé do prédio e a poça do poste) e luzes práticas nos postes mais
+  perto. A conta: LOD das árvores e dos detalhes por trecho, occlusion culling da gente atrás de prédio,
+  capim, flor e pétala instanciados em blocos de 40 m (uns 97 mil), trim sheet das fachadas, malhas
+  quantizadas (6,0 MB viram 2,9 MB) e pools dos balões, números, redes e guardas. No Centro, a cena cai de
+  316 pra 158 chamadas de desenho. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
+  `teste-toque.cjs`, 48 ok, o controle do celular deitado com dedo de verdade): precisa do `playwright`.
 
 As páginas do mougus.com.br são estas com o "← Mougus", o favicon e o título do site em volta.
 

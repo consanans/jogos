@@ -7,7 +7,7 @@ let tampado = false;   // tem prédio entre a câmera e o macaco (a silhueta ros
 const PASSO = 1 / 120, G = 22, R = 0.26, ALT = 0.62, OLHO = 0.5, CENTRO = 0.32, DEGRAU = 0.48;
 const ANDA = 4.2, CORRE = 8.6, PULO = 7.4, ESCALA = 4.2, ALC_CIPO = 44, VMAX = 38, PESO_MAX = 8, DIA = 1080;
 
-let renderer, cena, camera, ceu, pos, cid, T, sol, lua, hemi;
+let renderer, cena, camera, ceu, pos, refl, cid, T, sol, lua, hemi;
 let mac3, mac3Ficha, bracos, cipo3, petal, poei, vaga, est, cenaX;
 let S = null, modo = 'carrega', acc = 0, ult = 0, quadroN = 0, pr = 1, mediaDt = 1 / 60, ultAjuste = 0, reduz = false, celular = false, toqueOn = false;
 let treme = 0;
@@ -536,21 +536,95 @@ function luzes(f) {
   u.uSol.value.copy(sd); u.uCorSol.value.copy(ceu.corSol).multiplyScalar(0.9);
   u.uNevoa.value.copy(ceu.corHorizonte).multiplyScalar(lerp(0.55, 0.3, ceu.noite));
   u.uExpo.value = lerp(0.92, 1.7, ceu.noite);
+  // o color grade pela hora: a tarde quente, o poente laranja com a sombra magenta, a noite azul e menos saturada
+  const poente = sstep(0.32, 0.0, sd.y) * (1 - ceu.noite), nt = ceu.noite, dia = 1 - poente - nt;
+  const mixG = (a, b, c) => u.uLift.value.set(a[0] * dia + b[0] * poente + c[0] * nt, a[1] * dia + b[1] * poente + c[1] * nt, a[2] * dia + b[2] * poente + c[2] * nt);
+  mixG([0.012, 0.0, 0.02], [0.03, 0.0, 0.034], [0.012, 0.008, 0.05]);
+  const ga = [1.03, 1.0, 0.95], gp = [1.08, 0.96, 0.86], gn = [0.92, 0.94, 1.08];
+  u.uGain.value.set(ga[0] * dia + gp[0] * poente + gn[0] * nt, ga[1] * dia + gp[1] * poente + gn[1] * nt, ga[2] * dia + gp[2] * poente + gn[2] * nt);
+  u.uSat.value = 1.08 * dia + 1.16 * poente + 0.82 * nt; u.uContr.value = 1.04 * dia + 1.07 * poente + 1.08 * nt;
+  u.uBloom.value = lerp(0.07, 0.34, nt);
+  u.uVol.value = lerp(0.007, 0.022, poente);
   PART_U.uCorSol.value.copy(ceu.corSol).multiplyScalar(0.9 * sstep(-0.04, 0.05, sd.y));
   PART_U.uAmb.value.copy(ceu.corZenite).multiplyScalar(0.5);
   PART_U.uSol.value.copy(sd); PART_U.uNoite.value = ceu.noite;
   cid.passo(S.tempoReal, ceu.noite);
+  passoPraticas(S.tempoReal, ceu.noite);
+}
+
+// ---------- as luzes práticas: as lâmpadas da cidade acendem de verdade à noite ----------
+// Os postes perto do macaco ganham uma luz pontual de verdade (ilumina o macaco, o povo e a parede); os de longe
+// ficam com a poça assada no chão. E cada poste tem o cone de luz no ar (o pó e a umidade da noite acendendo),
+// e os quatro refletores do Estádio do Café jogam o facho no gramado. O número de luzes é fixo por nível
+// (mudar o número faz o three recompilar os materiais).
+const LP = { luzes: [], cones: null, uni: null, ult: 0, nivel: -1 };
+const CONE_VERT = /* glsl */`
+attribute float aFase; varying float vH, vFase; varying vec3 vN, vV;
+void main(){
+  vH = position.y; vFase = aFase;
+  vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  vN = normalize(mat3(modelMatrix * instanceMatrix) * normal); vV = normalize(cameraPosition - w.xyz);
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+const CONE_FRAG = /* glsl */`
+uniform float uForca, uTempo; uniform vec3 uCor; varying float vH, vFase; varying vec3 vN, vV;
+void main(){
+  float borda = pow(abs(dot(normalize(vN), normalize(vV))), 1.8);
+  float poeira = 0.82 + 0.18 * sin(uTempo * 1.7 + vFase + vH * 6.0);
+  gl_FragColor = vec4(uCor * borda * pow(vH, 1.7) * uForca * poeira, 1.0);
+}`;
+function montaPraticas() {
+  const P = cid.postes, ref = LUGARES.estadio.refletores || [], n = P.length + ref.length;
+  const g = new THREE.ConeGeometry(1, 1, 18, 1, true); g.translate(0, 0.5, 0);   // a ponta em cima (y = 1, na lâmpada), a boca no chão (y = 0)
+  LP.uni = { uForca: { value: 0 }, uTempo: { value: 0 }, uCor: { value: new THREE.Color('#FFC98A') } };
+  const m = new THREE.ShaderMaterial({ vertexShader: CONE_VERT, fragmentShader: CONE_FRAG, uniforms: LP.uni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  const cones = new THREE.InstancedMesh(g, m, n), fase = new Float32Array(n), mx = new THREE.Matrix4(), q = new THREE.Quaternion(), A = V0(), B = V0(), up = new THREE.Vector3(0, 1, 0);
+  P.forEach(([x, z], i) => { mx.compose(A.set(x, CAL + 0.02, z), q.identity(), B.set(2.6, 5.6, 2.6)); cones.setMatrixAt(i, mx); fase[i] = Math.random() * 6; });
+  ref.forEach((f, k) => {
+    const i = P.length + k, alvo = B.set(f.x * 0.45, 0.05, f.z * 0.45 + LUGARES.estadio.campo.cz * 0.55);
+    const d = A.set(f.x, f.y, f.z).sub(alvo), h = d.length(); q.setFromUnitVectors(up, d.normalize());
+    mx.compose(alvo.clone(), q, new THREE.Vector3(24, h, 24)); cones.setMatrixAt(i, mx); fase[i] = k;
+  });
+  g.setAttribute('aFase', new THREE.InstancedBufferAttribute(fase, 1));
+  cones.frustumCulled = false; cones.renderOrder = 3; cones.visible = false;
+  cena.add(cones); LP.cones = cones;
+}
+function poeLuzesPraticas() {
+  const quer = [0, 4, 8][nivelFx()];
+  while (LP.luzes.length < quer) { const l = new THREE.PointLight('#FFC98A', 0, 20, 2); cena.add(l); LP.luzes.push(l); }
+  while (LP.luzes.length > quer) cena.remove(LP.luzes.pop());
+}
+function passoPraticas(t, noite) {
+  const k = sstep(0.05, 0.6, noite);
+  LP.uni.uTempo.value = t; LP.uni.uForca.value = k * 0.9; LP.cones.visible = k > 0.01;
+  if (quadroN - LP.ult < 8 && LP.nivel === nivelFx()) { for (const l of LP.luzes) l.intensity = l.userData.on ? k * 22 : 0; return; }
+  LP.ult = quadroN; LP.nivel = nivelFx(); poeLuzesPraticas();
+  if (!LP.luzes.length) return;
+  // os postes mais perto do macaco (ou da câmera, na abertura)
+  const c = S.demo ? camera.position : S.p.p, perto = [];
+  for (const [x, z] of cid.postes) { const d = (x - c.x) ** 2 + (z - c.z) ** 2; if (d < 1600) perto.push([d, x, z]); }
+  perto.sort((a, b) => a[0] - b[0]);
+  LP.luzes.forEach((l, i) => { const p = perto[i]; l.userData.on = !!p && k > 0.01; if (p) l.position.set(p[1], CAL + 5.5, p[2]); l.intensity = l.userData.on ? k * 22 : 0; });
 }
 
 // ---------- a qualidade: automática (abaixa a resolução se o quadro passa de ~22 ms) ou fixa ----------
 const PRS = [0.5, 0.6, 0.72, 0.85, 1, 1.25, 1.5, 1.75, 2];
 let prI = 4;
 function teto() { return PRS.findLastIndex(p => p <= Math.min(devicePixelRatio || 1, 2) + 0.01); }
+// os efeitos por nível: 0 (leve) só o essencial; 1 (médio) AO, bloom, desfoque do fundo e as luzes perto; 2 (bonito) tudo,
+// com o ar volumétrico e o reflexo do lago em resolução maior. Na automática começa no que o aparelho costuma aguentar
+// e desce (primeiro a resolução até 0,72, depois os efeitos) se o quadro passar de ~24 ms.
+let nivelAuto = 2;
+function nivelFx() { return AJ.qual === 'leve' ? 0 : AJ.qual === 'media' ? 1 : AJ.qual === 'bonita' ? 2 : nivelAuto; }
 function ajustaQualidade(agora) {
   if (AJ.qual !== 'auto' || agora - ultAjuste < 2200 || modo !== 'jogo') return;
-  if (mediaDt > 1 / 42 && prI > 0) { prI--; ultAjuste = agora; }
-  else if (mediaDt < 1 / 57 && prI < teto()) { prI++; ultAjuste = agora; }
-  else return;
+  const topo = celular ? 1 : 2;
+  if (mediaDt > 1 / 42) {
+    if ((prI > 2 || nivelAuto === 0) && prI > 0) prI--; else if (nivelAuto > 0) nivelAuto--; else return;
+  } else if (mediaDt < 1 / 57) {
+    if (prI < teto()) prI++; else if (nivelAuto < topo) nivelAuto++; else return;
+  } else return;
+  ultAjuste = agora;
   aplicaTamanho();
 }
 function aplicaQualidade() {
@@ -570,6 +644,7 @@ function aplicaTamanho() {
   const w = Math.round(innerWidth * pr), h = Math.round(innerHeight * pr);
   const am = AJ.qual === 'leve' ? 0 : AJ.qual === 'bonita' ? 4 : w * h < 1.4e6 ? 4 : 2;
   pos.tamanho(w, h, am);
+  refl.tamanho(w, h, nivelFx() >= 2 ? 2 : 4);
   ceu.tamanho(w, h);
 }
 
@@ -613,6 +688,7 @@ function passo(dt) {
 function render(dt) {
   const t = S.tempoReal;
   camera3(dt);
+  otimiza(t);
   luzes(horaF());
   posePovo(t); poseBracos(dt, t); poseMacaco3(dt, t); desenhaCipo(); desenhaMundo(t, dt);
   PART_U.uTempo.value = t;
@@ -620,7 +696,13 @@ function render(dt) {
   ceu.ambiente(cena, false);
   ceu.desenha(camera, t);
   cena.background = ceu.rt.texture;
+  // o sol da translucidez, na direção da câmera (o shader trabalha nesse espaço)
+  SSS.uni.uSssDir.value.copy(ceu.sol).transformDirection(camera.matrixWorldInverse);
+  SSS.uni.uSssLuz.value.copy(ceu.corSol).multiplyScalar(sol.intensity * 0.5);
+  refl.desenha(cena, camera, nivelFx(), ceu.env && ceu.env.texture, [petal, poei, vaga]);
   pos.blurLiga = AJ.blur > 0 && !reduz;
+  pos.nivel = nivelFx(); pos.sombra = sol.shadow; pos.dofLiga = AJ.cam !== 1 && !S.demo;
+  pos.foco = S.demo ? 60 : camera.position.distanceTo(S.p.p);
   pos.blurForca = AJ.blur === 2 ? 1 : 0.5;
   pos.desenha(cena, camera, dt || 1 / 60, t);
   quadroN++;
@@ -804,7 +886,7 @@ async function inicia() {
     ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     celular = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
     if (celular || AJ.toque === 'sempre') toqueOn = true;
-    prI = celular ? 3 : 5;
+    prI = celular ? 3 : 5; nivelAuto = celular ? 1 : 2;
     carregando('Esperando as letras…', 0.03);
     await Promise.race([Promise.all([document.fonts.load('400 40px Bungee'), document.fonts.load('800 30px Rubik'), document.fonts.load('700 30px Rubik')]), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
     const FRASES = ['Pintando a casca dos ipês…', 'Peneirando a terra roxa…', 'Secando o capim…', 'Lixando os bancos…', 'Penteando o macaco…', 'Costurando as roupas…', 'Abrindo as flores…', 'Polindo as marmitas…', 'Assentando o concreto…', 'Levantando as fachadas…', 'Asfaltando as ruas…', 'Varrendo as calçadas…', 'Desenhando o petit-pavé do Calçadão…', 'Queimando as telhas…', 'Pintando a pista do Zerão…', 'Enchendo o Igapó…'];
@@ -823,6 +905,7 @@ async function inicia() {
     cena.add(sol, sol.target);
     lua = new THREE.DirectionalLight('#8FA0E0', 0); cena.add(lua, lua.target);
     hemi = new THREE.HemisphereLight('#B8C8F0', '#6A4030', 0.5); cena.add(hemi);
+    montaPraticas();
     mac3 = fazMacaco({ marca: true }); mac3.rotation.order = 'YXZ'; mac3.traverse(o => { if (o.isMesh) o.castShadow = true; }); cena.add(mac3);
     mac3Ficha = fazMacaco();
     bracos = fazBracos(); camera.add(bracos);
@@ -830,6 +913,7 @@ async function inicia() {
     petal = petalas(celular ? 700 : 1400); poei = poeira(celular ? 300 : 600); vaga = vagalumes(celular ? 200 : 360); est = new Estouros(1500);
     cena.add(petal, poei, vaga, est.pts);
     ceu = new Ceu(renderer); pos = new Pos(renderer);
+    refl = new Reflexo(renderer, NIVEL_AGUA); refl.prepara(LUGARES.igapo.agua); refl.prepara(LUGARES.igapo.lag);
     // na terceira pessoa, quando um prédio passa na frente do macaco, ele aparece em silhueta rosa
     cenaX = new THREE.Scene();
     cenaX.overrideMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.35, 0.8), depthTest: false, depthWrite: false, transparent: true, opacity: 0.75, ...MISTURA });
@@ -839,6 +923,8 @@ async function inicia() {
       const pai = mac3.parent; cenaX.add(mac3); renderer.render(cenaX, camera); pai.add(mac3);
     };
     montaMundo();
+    carregando('Espalhando o capim…', 0.9); await new Promise(r => setTimeout(r, 0));
+    ESP.n = espalha(); poeOclusores();
     S = { tempoReal: 0, demo: true, p: novoMacaco(0, 0, 0), vis: [], fatos: {} };
     novoDia(true);
     aplicaQualidade();

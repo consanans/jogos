@@ -1,0 +1,7 @@
+{
+  "name": "mao-leve",
+  "private": true,
+  "description": "Mão Leve: o monta.mjs junta as partes e empacota o three com tree shaking",
+  "scripts": { "monta": "node monta.mjs", "teste": "node teste.cjs" },
+  "devDependencies": { "esbuild": "0.25.10", "three": "0.170.0" }
+}

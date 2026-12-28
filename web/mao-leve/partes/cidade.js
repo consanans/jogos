@@ -33,6 +33,22 @@ class Monta {
     [a, b, c].forEach((v, k) => { this.p.push(v[0], v[1], v[2]); this.n.push(n[0], n[1], n[2]); this.u.push(uv[k][0], uv[k][1]); this.c.push(cor[0], cor[1], cor[2]); });
     this.i.push(o, o + 1, o + 2);
   }
+  // a fachada de trim sheet: em cada face, o térreo de loja, um quad por andar (cada um com o seu deslocamento de vão)
+  // e a cornija em cima. O v de cada pedaço é o da faixa (TRIM_FAIXAS); o u corre 8 vãos de 3,2 m por volta da textura.
+  fachadaTrim(x0, z0, x1, z1, y0, h, cor, estilo, r) {
+    const F = TRIM_FAIXAS, VAO = 3.2 * 8, TER = 4.6, AND = 3.2, CORN = 1.3;
+    const faces = [[x0, z1, x1, z1, [0, 0, 1]], [x1, z1, x1, z0, [1, 0, 0]], [x1, z0, x0, z0, [0, 0, -1]], [x0, z0, x0, z1, [-1, 0, 0]]];
+    for (const [ax, az, bx, bz, nn] of faces) {
+      const L = Math.hypot(bx - ax, bz - az), uL = L / VAO;
+      const faixa = (ya, yb, k, uo) => { const [v0, v1] = F[k]; this.quad([ax, ya, az], [bx, ya, bz], [bx, yb, bz], [ax, yb, az], nn, [[uo, v0], [uo + uL, v0], [uo + uL, v1], [uo, v1]], cor); };
+      const lisa = L < 5.5;   // a parede estreita (encostada no vizinho) fica sem janela
+      faixa(y0, Math.min(y0 + TER, h - CORN), lisa ? 'lisa' : 'terreo', ((r() * 8) | 0) / 8);
+      let y = y0 + TER;
+      for (; y + AND <= h - CORN + 0.01; y += AND) faixa(y, y + AND, lisa ? 'lisa' : estilo, ((r() * 8) | 0) / 8);
+      if (h - CORN - y > 0.05) faixa(y, h - CORN, 'lisa', 0);
+      faixa(h - CORN, h, 'corn', 0);
+    }
+  }
   // caixa com uv em metros (um ladrilho = m metros); topo e base opcionais; uo desloca o u (varia a janela)
   caixa(x0, y0, z0, x1, y1, z1, cor, m = 1, o = {}) {
     const W = x1 - x0, H = y1 - y0, D = z1 - z0, uo = o.uo || 0, vo = o.vo || 0;
@@ -230,8 +246,57 @@ function formasArvore() {
     for (let j = 0; j < nC; j++) { const a = j / nC * TAU + rr() * 0.5, rd = k ? 1.9 : 1.4; cs.push(copa3(Math.cos(a) * rd, H + 1.4 + rr() * 1.4, Math.sin(a) * rd, (k ? 1.5 : 1.15) + rr() * 0.4, rr)); }
     cs.push(copa3(0, H + 2.4, 0, k ? 2.0 : 1.5, rr));
     const gC = junta(cs);
-    return { gT: junta([gT, ...galhos]), gC, H, raio: k ? 1.9 : 1.4 };
+    // a mesma árvore vista de longe (LOD): o tronco vira um cilindro de 5 lados e a copa vira uma bola só, de pouca face
+    const gTl = new THREE.CylinderGeometry(0.1, 0.2, H + 0.4, 5, 1); gTl.translate(0, (H + 0.4) / 2 - 0.2, 0);
+    const gCl = copa3(0, H + 2.0, 0, (k ? 2.9 : 2.2), rng(800 + k), 1);
+    return { gT: junta([gT, ...galhos]), gC, gTl, gCl, H, raio: k ? 1.9 : 1.4 };
   });
+}
+
+// ---- a luz assada no chão (light baking) ----
+// Uma imagem de 1024 x 1024 cobre a cidade inteira (1 m por pixel), feita uma vez no carregamento:
+// R = a oclusão (o chão perto da parede e embaixo da copa recebe menos céu; a sombra de contato fica escura e macia)
+// G = a luz dos postes à noite (a poça amarela na calçada, até onde a lâmpada de verdade não chega)
+// Os materiais do chão leem pela posição no mundo: o resultado é luz de verdade, sem custar nada por quadro.
+const LUZ = { tam: 1024, uni: { tLuzMapa: { value: null }, uNoiteLuz: { value: 0 }, uMapaT: { value: MAPA } } };
+function borra(a, N, r) {
+  // desfoque de caixa separável (soma corrida), duas vezes: fica quase gaussiano
+  const t = new Float32Array(N * N);
+  for (let it = 0; it < 2; it++) {
+    for (let y = 0; y < N; y++) { let s = 0; const o = y * N; for (let x = -r; x <= r; x++) s += a[o + clamp(x, 0, N - 1)]; for (let x = 0; x < N; x++) { t[o + x] = s / (2 * r + 1); s += a[o + Math.min(N - 1, x + r + 1)] - a[o + Math.max(0, x - r)]; } }
+    for (let x = 0; x < N; x++) { let s = 0; for (let y = -r; y <= r; y++) s += t[clamp(y, 0, N - 1) * N + x]; for (let y = 0; y < N; y++) { a[y * N + x] = s / (2 * r + 1); s += t[Math.min(N - 1, y + r + 1) * N + x] - t[Math.max(0, y - r) * N + x]; } }
+  }
+}
+function assaLuz(arvores, postes) {
+  const N = LUZ.tam, s = N / (MAPA * 2), oc = new Float32Array(N * N), lz = new Float32Array(N * N);
+  const P = v => (v + MAPA) * s;
+  const ret = (x0, z0, x1, z1, v) => { for (let y = Math.max(0, P(z0) | 0); y <= Math.min(N - 1, P(z1) | 0); y++) for (let x = Math.max(0, P(x0) | 0); x <= Math.min(N - 1, P(x1) | 0); x++) oc[y * N + x] = Math.max(oc[y * N + x], v); };
+  const OCLUI = { predio: 1, casa: 0.9, catedral: 1, torre: 1, arquibancada: 0.8, concha: 0.8, palco: 0.5, ponte: 0.6 };
+  for (const b of FIS.caixas) { const k = OCLUI[b.tipo]; if (!k) continue; const m = clamp((b.y1 - b.y0) * 0.12, 0.8, 3.2); ret(b.x0 - m, b.z0 - m, b.x1 + m, b.z1 + m, k); }
+  for (const [x, z, e] of arvores) { const r = 2.6 * e; for (let y = P(z - r) | 0; y <= P(z + r); y++) for (let xx = P(x - r) | 0; xx <= P(x + r); xx++) { if (y < 0 || xx < 0 || y >= N || xx >= N) continue; const d = Math.hypot(xx / s - MAPA - x, y / s - MAPA - z) / r; if (d < 1) oc[y * N + xx] = Math.max(oc[y * N + xx], 0.55 * (1 - d * d)); } }
+  borra(oc, N, 2);
+  for (const [x, z, r0, f] of postes) { const r = r0 || 9; for (let y = P(z - r) | 0; y <= P(z + r); y++) for (let xx = P(x - r) | 0; xx <= P(x + r); xx++) { if (y < 0 || xx < 0 || y >= N || xx >= N) continue; const d = Math.hypot(xx / s - MAPA - x, y / s - MAPA - z) / r; if (d < 1) lz[y * N + xx] += (1 - d) * (1 - d) * (f || 1); } }
+  const px = new Uint8Array(N * N * 4);
+  for (let i = 0; i < N * N; i++) { px[i * 4] = (1 - 0.62 * clamp(oc[i], 0, 1)) * 255; px[i * 4 + 1] = clamp(lz[i], 0, 1) * 255; px[i * 4 + 3] = 255; }
+  const t = new THREE.DataTexture(px, N, N, THREE.RGBAFormat);
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
+  LUZ.uni.tLuzMapa.value = t;
+  return t;
+}
+// o material do chão passa a ler a luz assada
+function comLuzAssada(mat) {
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, LUZ.uni);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoL;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvMundoL = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoL; uniform sampler2D tLuzMapa; uniform float uNoiteLuz, uMapaT;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      { vec4 lb = texture2D(tLuzMapa, (vMundoL.xz + uMapaT) / (2.0 * uMapaT));
+        reflectedLight.indirectDiffuse *= lb.r; reflectedLight.indirectSpecular *= lb.r; reflectedLight.directDiffuse *= mix(1.0, lb.r, 0.3);
+        reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.68, 0.38) * lb.g * uNoiteLuz * 1.1; }`);
+  };
+  mat.customProgramCacheKey = () => 'luzAssada';
+  return mat;
 }
 
 function montaCidade(cena, T) {
@@ -243,6 +308,7 @@ function montaCidade(cena, T) {
     calcada: pbr(T, 'calcada', { ns: 0.8, vc: true }),
     pave: pbr(T, 'pave', { ns: 0.9 }),
     predio: pbr(T, 'fachada', { vc: true, emi: true, ns: 0.8 }),
+    trim: pbr(T, 'trim', { vc: true, emi: true, ns: 0.9 }),
     teto: pbr(T, 'concreto', { vc: true, ns: 0.6 }),
     telha: pbr(T, 'telha', { vc: true, ns: 1.2 }),
     concreto: pbr(T, 'concreto', { vc: true, ns: 0.8 }),
@@ -255,12 +321,18 @@ function montaCidade(cena, T) {
     branco: pbr(T, 'concreto', { ns: 0.5, vc: true }),
   };
   M_.telha.side = THREE.DoubleSide;
+  comSSS(M_.flor, '#FFE0A0', 0.9);   // a copa de ipê é folha e flor fina: contra o sol ela acende
   const sombra = o => { o.castShadow = true; o.receiveShadow = true; return o; };
   const TRECHO = 3;   // a cidade é desenhada em trechos de 3 x 3 quadras: o que não tá na frente da câmera nem vai pra placa de vídeo
   const trechos = new Map();
   const trecho = (x, z) => {
     const k = Math.floor((x / GR + NB) / TRECHO) + ',' + Math.floor((z / GR + NB) / TRECHO);
-    let t = trechos.get(k); if (!t) { t = { predio: new Monta(), teto: new Monta(), telha: new Monta(), calcada: new Monta(), asfalto: new Monta(), pave: new Monta(), concreto: new Monta(), arv: [[], []], postes: [] }; trechos.set(k, t); }
+    let t = trechos.get(k);
+    if (!t) {
+      const [a, b] = k.split(',').map(Number);
+      t = { cx: ((a + 0.5) * TRECHO - NB) * GR, cz: ((b + 0.5) * TRECHO - NB) * GR, predio: new Monta(), trim: new Monta(), teto: new Monta(), telha: new Monta(), calcada: new Monta(), asfalto: new Monta(), pave: new Monta(), concreto: new Monta(), det: new Monta(), detc: new Monta(), arv: [[], []], postes: [] };
+      trechos.set(k, t);
+    }
     return t;
   };
 
@@ -299,18 +371,21 @@ function montaCidade(cena, T) {
     const h = RUA_H[j + ',' + (i - 1)] && !calcadao(j, i - 1), v = RUA_V[i + ',' + j];
     for (let s = -3; s <= 3; s++) { if (h) faixa.chao(x - ASF - 3, z + s * 1.2 - 0.4, x - ASF, z + s * 1.2 + 0.4, 0.03, BRANCO, 8); if (v) faixa.chao(x + s * 1.2 - 0.4, z + ASF, x + s * 1.2 + 0.4, z + ASF + 3, 0.03, BRANCO, 8); }
   }
-  cena.add(new THREE.Mesh(faixa.geo(), new THREE.MeshStandardMaterial({ color: '#E9E4DC', roughness: 0.7 })));
+  cena.add(quantiza(new THREE.Mesh(faixa.geo(), new THREE.MeshStandardMaterial({ color: '#E9E4DC', roughness: 0.7 }))));
 
   // --- os prédios e as casas, quadra por quadra ---
   const PASTEL = ['#F3E9DC', '#E9D2C0', '#D9B8A8', '#F0D9A6', '#C9B6D9', '#E8C4C4', '#BFC6D6', '#E0D4C8', '#D6A98C', '#F5E6C8'].map(C3);
   const predio = (t, x0, z0, x1, z1, h, cor, alto) => {
-    t.predio.caixa(x0, CAL, z0, x1, h, z1, cor, 1, { semTopo: true, uo: (r() * 8 | 0) / 8 * 32, vo: 0 });
+    // o estilo das janelas: a torre da Gleba é residencial de veneziana; no Centro sorteia entre escritório, residencial e anos 70
+    // um sorteio só do sorteador da cidade (como antes), e o resto com um sorteador do próprio prédio: a cidade não muda
+    const est = ['esc', 'res', 'set'][(r() * 3) | 0];
+    t.trim.fachadaTrim(x0, z0, x1, z1, CAL, h, cor, alto && h > 60 ? 'res' : est, rng((Math.round(x0 * 10) * 73856093 ^ Math.round(z0 * 10) * 19349663) >>> 0));
     t.teto.chao(x0, z0, x1, z1, h, C3('#A9A39C'), 3);
     // a platibanda em volta do teto e a caixa d'água azul (todo prédio de Londrina tem)
-    t.teto.caixa(x0, h, z0, x1, h + 0.9, z0 + 0.3, C3('#B8B0A6'), 3); t.teto.caixa(x0, h, z1 - 0.3, x1, h + 0.9, z1, C3('#B8B0A6'), 3);
-    t.teto.caixa(x0, h, z0, x0 + 0.3, h + 0.9, z1, C3('#B8B0A6'), 3); t.teto.caixa(x1 - 0.3, h, z0, x1, h + 0.9, z1, C3('#B8B0A6'), 3);
+    t.det.caixa(x0, h, z0, x1, h + 0.9, z0 + 0.3, C3('#B8B0A6'), 3); t.det.caixa(x0, h, z1 - 0.3, x1, h + 0.9, z1, C3('#B8B0A6'), 3);
+    t.det.caixa(x0, h, z0, x0 + 0.3, h + 0.9, z1, C3('#B8B0A6'), 3); t.det.caixa(x1 - 0.3, h, z0, x1, h + 0.9, z1, C3('#B8B0A6'), 3);
     const cx = lerp(x0, x1, 0.3 + r() * 0.4), cz = lerp(z0, z1, 0.3 + r() * 0.4);
-    t.teto.caixa(cx - 1.2, h, cz - 1.2, cx + 1.2, h + 1.6, cz + 1.2, C3('#3D78C8'), 3);
+    t.det.caixa(cx - 1.2, h, cz - 1.2, cx + 1.2, h + 1.6, cz + 1.2, C3('#3D78C8'), 3);
     FIS.poeCaixa(x0, 0, z0, x1, h, z1);
     FIS.poeCaixa(x0, h, z0, x1, h + 0.9, z0 + 0.3, { tipo: 'mureta' }); FIS.poeCaixa(x0, h, z1 - 0.3, x1, h + 0.9, z1, { tipo: 'mureta' });
     FIS.poeCaixa(x0, h, z0, x0 + 0.3, h + 0.9, z1, { tipo: 'mureta' }); FIS.poeCaixa(x1 - 0.3, h, z0, x1, h + 0.9, z1, { tipo: 'mureta' });
@@ -337,7 +412,7 @@ function montaCidade(cena, T) {
         const s = 16 + r() * 6, h = 70 + r() * 75, cx = n === 1 ? q.x0 + W / 2 : q.x0 + 12 + s / 2 + k * (W - 24 - s), cz = q.z0 + W / 2 + (r() - 0.5) * 8;
         const cor = PASTEL[(r() * PASTEL.length) | 0];
         predio(t, cx - s / 2, cz - s / 2, cx + s / 2, cz + s / 2, h, cor, true);
-        for (let y = 6.4; y < h - 3; y += 3.2) { t.concreto.caixa(cx - s / 2 + 1, y, cz + s / 2, cx + s / 2 - 1, y + 0.18, cz + s / 2 + 1.4, C3('#E8E2DA'), 2); t.concreto.caixa(cx - s / 2 + 1, y + 0.18, cz + s / 2 + 1.32, cx + s / 2 - 1, y + 1.1, cz + s / 2 + 1.4, C3('#9FB6D6'), 2); }
+        for (let y = 6.4; y < h - 3; y += 3.2) { t.detc.caixa(cx - s / 2 + 1, y, cz + s / 2, cx + s / 2 - 1, y + 0.18, cz + s / 2 + 1.4, C3('#E8E2DA'), 2); t.detc.caixa(cx - s / 2 + 1, y + 0.18, cz + s / 2 + 1.32, cx + s / 2 - 1, y + 1.1, cz + s / 2 + 1.4, C3('#9FB6D6'), 2); }
         FIS.poeCaixa(cx - s / 2, 6, cz + s / 2, cx + s / 2, h - 3, cz + s / 2 + 1.4, { tipo: 'sacada' });
         q.torres = q.torres || []; q.torres.push({ x: cx, z: cz, s, h });
       }
@@ -378,7 +453,8 @@ function montaCidade(cena, T) {
     FIS.poeAnc(x + (r() - 0.5), H + 1.2 * esc, z + (r() - 0.5), 'galho');
     FIS.poeAnc(x + (r() < 0.5 ? -1.6 : 1.6) * esc, H + 0.9 * esc, z, 'galho');
   };
-  const poePoste = (x, z) => { const t = trecho(x, z); t.postes.push([x, z]); FIS.poeCil(x, z, 0.14, 6.2, { tipo: 'poste' }); FIS.poeAnc(x, 6.3, z, 'poste'); };
+  const POSTES = [];
+  const poePoste = (x, z) => { const t = trecho(x, z); t.postes.push([x, z]); POSTES.push([x + 1.2, z]); FIS.poeCil(x, z, 0.14, 6.2, { tipo: 'poste' }); FIS.poeAnc(x, 6.3, z, 'poste'); };
   for (let k = -NB; k <= NB; k++) for (let j = -NB; j < NB; j++) {
     if (!RUA_V[k + ',' + j]) continue;
     const x = k * GR;
@@ -479,7 +555,7 @@ function montaCidade(cena, T) {
     L.igapo.balizas = [];
     for (let n = 0; n < 7; n++) { const x = 100 + n * 1.5, z = 205 + n * 9 + (n % 2) * 6 - 3; const zz = z; FIS.poeCil(x + n * 5, zz, 0.18, 7, { tipo: 'baliza', y0: -1.6 }); const a = FIS.poeAnc(x + n * 5, 7.2, zz, 'poste'); L.igapo.balizas.push(a); extra.concreto.caixa(x + n * 5 - 0.2, -1.6, zz - 0.2, x + n * 5 + 0.2, 7, zz + 0.2, C3('#F0E2C8'), 1); }
     L.igapo.ponte = { zA, zB };
-    L.igapo.agua = agua; L.igapo.aguaN = aguaN;
+    L.igapo.agua = agua; L.igapo.aguaN = aguaN; L.igapo.lag = lag;
   }
   // --- Zerão: o oval com a pista vermelha, as quadras e o campo de palha ---
   {
@@ -598,7 +674,7 @@ function montaCidade(cena, T) {
   }
 
   // ---- junta tudo em malhas ----
-  const malhaDe = (m, mat, sombraSim = true) => { if (m.vazio()) return null; const o = new THREE.Mesh(m.geo(), mat); if (sombraSim) sombra(o); else o.receiveShadow = true; cena.add(o); return o; };
+  const malhaDe = (m, mat, sombraSim = true) => { if (m.vazio()) return null; const o = quantiza(new THREE.Mesh(m.geo(), mat)); if (sombraSim) sombra(o); else o.receiveShadow = true; cena.add(o); return o; };
   const formas = formasArvore();
   const postes = (() => {
     const m = new Monta(); m.caixa(-0.07, 0, -0.07, 0.07, 6.2, 0.07, C3('#3A2E34'), 1); m.caixa(-0.05, 6.0, -0.05, 1.3, 6.12, 0.05, C3('#3A2E34'), 1); m.caixa(0.9, 5.8, -0.18, 1.5, 6.0, 0.18, C3('#3A2E34'), 1);
@@ -607,22 +683,36 @@ function montaCidade(cena, T) {
   const lampMat = new THREE.MeshStandardMaterial({ color: '#FFE7B0', emissive: new THREE.Color('#FFC56A'), emissiveIntensity: 0, roughness: 0.4 });
   const lampGeo = new THREE.BoxGeometry(0.5, 0.12, 0.3);
   const mx = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), eixoY = new THREE.Vector3(0, 1, 0);
+  // cada trecho vira um grupo de LOD: as árvores de perto (copa de 8 bolas) e as de longe (uma bola só), e o detalhe
+  // do teto e das sacadas, que some longe. Quem decide é o otimiza.js, pela distância da câmera.
+  const LODS = [];
   for (const [, t] of trechos) {
-    malhaDe(t.predio, M_.predio); malhaDe(t.teto, M_.teto); malhaDe(t.telha, M_.telha); malhaDe(t.concreto, M_.concreto);
+    const lod = { x: t.cx, z: t.cz, perto: [], longe: [], det: [] };
+    malhaDe(t.predio, M_.predio); malhaDe(t.trim, M_.trim); malhaDe(t.teto, M_.teto); malhaDe(t.telha, M_.telha); malhaDe(t.concreto, M_.concreto);
+    [malhaDe(t.det, M_.teto), malhaDe(t.detc, M_.concreto)].forEach(o => o && lod.det.push(o));
     malhaDe(t.calcada, M_.calcada, false); malhaDe(t.asfalto, M_.asfalto, false); malhaDe(t.pave, M_.pave, false);
     t.arv.forEach((lista, k) => {
       if (!lista.length) return;
-      const iT = new THREE.InstancedMesh(formas[k].gT, M_.casca, lista.length), iC = new THREE.InstancedMesh(formas[k].gC, M_.flor, lista.length);
-      lista.forEach(([x, z, e, cor, rot], i) => { q4.setFromAxisAngle(eixoY, rot); sv.setScalar(e); pv.set(x, CAL, z); mx.compose(pv, q4, sv); iT.setMatrixAt(i, mx); iC.setMatrixAt(i, mx); iC.setColorAt(i, cor); });
-      iT.computeBoundingSphere(); iC.computeBoundingSphere();
-      sombra(iT); sombra(iC); cena.add(iT, iC);
+      const n = lista.length;
+      const iT = new THREE.InstancedMesh(formas[k].gT, M_.casca, n), iC = new THREE.InstancedMesh(formas[k].gC, M_.flor, n);
+      const iTl = new THREE.InstancedMesh(formas[k].gTl, M_.casca, n), iCl = new THREE.InstancedMesh(formas[k].gCl, M_.flor, n);
+      lista.forEach(([x, z, e, cor, rot], i) => { q4.setFromAxisAngle(eixoY, rot); sv.setScalar(e); pv.set(x, CAL, z); mx.compose(pv, q4, sv); [iT, iC, iTl, iCl].forEach(o => o.setMatrixAt(i, mx)); iC.setColorAt(i, cor); iCl.setColorAt(i, cor); });
+      [iT, iC, iTl, iCl].forEach(o => o.computeBoundingSphere());
+      sombra(iT); sombra(iC); iTl.receiveShadow = iCl.receiveShadow = true; iTl.visible = iCl.visible = false;
+      cena.add(iT, iC, iTl, iCl); lod.perto.push(iT, iC); lod.longe.push(iTl, iCl);
     });
+    LODS.push(lod);
     if (t.postes.length) {
       const iP = new THREE.InstancedMesh(postes, M_.ferro, t.postes.length), iL = new THREE.InstancedMesh(lampGeo, lampMat, t.postes.length);
       t.postes.forEach(([x, z], i) => { mx.makeTranslation(x, CAL, z); iP.setMatrixAt(i, mx); mx.makeTranslation(x + 1.2, CAL + 5.78, z); iL.setMatrixAt(i, mx); });
       iP.computeBoundingSphere(); iL.computeBoundingSphere(); iP.castShadow = true; cena.add(iP, iL);
     }
   }
+  // a luz assada no chão: a sombra de contato dos prédios e das copas, e a poça dos postes (e dos refletores do estádio)
+  const ARVS = [], ARVS_COR = []; for (const [, t] of trechos) t.arv.forEach(l => l.forEach(([x, z, e, cor]) => { ARVS.push([x, z, e]); ARVS_COR.push([x, z, e, cor]); }));
+  const poças = POSTES.map(([x, z]) => [x, z, 7, 0.9]).concat((L.estadio.refletores || []).map(f => [f.x * 0.55, f.z * 0.55 + L.estadio.campo.cz * 0.45, 46, 0.55]));
+  assaLuz(ARVS, poças);
+  [M_.chao, M_.asfalto, M_.calcada, M_.pave, M_.terra, M_.pista].forEach(comLuzAssada);
   const ME = { predio: M_.predio, branco: M_.branco, concreto: M_.concreto, madeira: M_.madeira, pista: M_.pista, terra: M_.terra, pave: M_.pave, calcada: M_.calcada, asfalto: M_.asfalto, telha: M_.telha };
   for (const k in extra) malhaDe(extra[k], ME[k], !['terra', 'pave', 'calcada', 'asfalto', 'pista'].includes(k));
   // a borda do mapa: um muro de mato alto (ninguém sai de Londrina por aqui)
@@ -654,11 +744,12 @@ function montaCidade(cena, T) {
   }
 
   return {
-    M: M_, mapaCv, lampMat, quadras,
+    M: M_, mapaCv, lampMat, quadras, postes: POSTES, lods: LODS, arvores: ARVS_COR, formas,
     passo(t, noite) {
       const k = sstep(0.05, 0.6, noite);
+      LUZ.uni.uNoiteLuz.value = k;
       lampMat.emissiveIntensity = k * 6;
-      M_.predio.emissiveIntensity = sstep(0.0, 0.7, noite) * 1.4;
+      M_.predio.emissiveIntensity = sstep(0.0, 0.7, noite) * 1.4; M_.trim.emissiveIntensity = M_.predio.emissiveIntensity;
       if (L.catedral.vitral) L.catedral.vitral.material.emissiveIntensity = k * 2.5;
       if (L.igapo.aguaN) L.igapo.aguaN.offset.set(t * 0.01, t * 0.006);
     },
