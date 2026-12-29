@@ -700,15 +700,15 @@ function flutua(x, y, z, txt, menos) {
 let toastT = 0;
 function toast(html, dur = 2.6) { const t = $('#toast'); t.innerHTML = html; t.classList.add('on'); toastT = dur; }
 const proj = V0();
-function telaDe(p) { proj.copy(p).project(camera); return [(proj.x * 0.5 + 0.5) * innerWidth, (-proj.y * 0.5 + 0.5) * innerHeight, proj.z < 1 && proj.z > -1]; }
+function telaDe(p) { proj.copy(p).project(camera); return [(proj.x * 0.5 + 0.5) * VW(), (-proj.y * 0.5 + 0.5) * VH(), proj.z < 1 && proj.z > -1]; }
 function atualizaBaloes(dt) {
   for (let i = baloes.length - 1; i >= 0; i--) {
     const b = baloes[i]; b.t -= dt;
     if (b.t <= 0 || !b.obj.parent || !b.obj.visible) { POOLS.balao.solta(b.el); baloes.splice(i, 1); continue; }
     b.obj.getWorldPosition(vw); vw.y += b.alt;
     const [x, y, ok] = telaDe(vw);
-    const dentro = ok && x > -20 && x < innerWidth + 20 && y > 40 && y < innerHeight + 40 && vw.distanceTo(camera.position) < 60;
-    b.el.style.transform = `translate(${clamp(x, 100, innerWidth - 100)}px,${clamp(y, 120, innerHeight - 20)}px) translate(-50%,-100%)`;
+    const dentro = ok && x > -20 && x < VW() + 20 && y > 40 && y < VH() + 40 && vw.distanceTo(camera.position) < 60;
+    b.el.style.transform = `translate(${clamp(x, 100, VW() - 100)}px,${clamp(y, 120, VH() - 20)}px) translate(-50%,-100%)`;
     b.el.style.opacity = dentro ? Math.min(1, b.t * 3) : 0;
   }
   for (let i = flutuantes.length - 1; i >= 0; i--) {
@@ -732,7 +732,7 @@ function mk(chave, p, cls, ic, txt, borda) {
   if (e._ic !== ic) { e.firstChild.textContent = ic; e._ic = ic; }
   if (e._txt !== txt) { e.lastChild.textContent = txt; e._txt = txt; }
   let [x, y, ok] = telaDe(p);
-  const W = innerWidth, H = innerHeight, mg = 34;
+  const W = VW(), H = VH(), mg = 34;
   if (borda && (!ok || x < mg || x > W - mg || y < mg + 40 || y > H - mg)) {
     // fora da tela: gruda na beira, do lado que tá
     let dx = x - W / 2, dy = y - H / 2; if (!ok) { dx = -dx; dy = -dy; if (Math.abs(dy) < 1) dy = 1; }
@@ -816,7 +816,7 @@ function hud(dt) {
     tmp.set(alvoAnc.x, alvoAnc.y, alvoAnc.z); let [x, y, ok] = telaDe(tmp);
     // o galho acima da tela (comum na câmera de cima): o anel encosta na borda de cima e aponta pra ele
     const fora = ok && y < 88; if (fora) y = 88;
-    x = clamp(x, 30, innerWidth - 30);
+    x = clamp(x, 30, VW() - 30);
     e.style.transform = `translate(${x}px,${y}px)`; e.classList.toggle('on', ok); e.classList.toggle('acima', fora);
   } else e.classList.remove('on');
   $('#t-cipo').classList.toggle('mira', al);
@@ -946,6 +946,7 @@ function telaInicio() {
 }
 function comeca() {
   Som.liga();
+  pedeSensor();   // no iPhone o sensor só liga com um toque da pessoa: o Bora, macaco é esse toque
   novoDia(false);
   modo = 'jogo'; hudAnt = {};
   trocaCamera(AJ.cam);

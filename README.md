@@ -46,7 +46,8 @@ Cada jogo web é uma página só, sem nada pra instalar.
   capim, flor e pétala instanciados em blocos de 40 m (uns 97 mil), trim sheet das fachadas, malhas
   quantizadas (6,0 MB viram 2,9 MB) e pools dos balões, números, redes e guardas. No Centro, a cena cai de
   316 pra 158 chamadas de desenho. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
-  `teste-toque.cjs`, 48 ok, o controle do celular deitado com dedo de verdade): precisa do `playwright`.
+  `teste-toque.cjs`, 48 ok, o controle do celular deitado com dedo de verdade; `teste-giro.cjs`, 33 ok, o jogo
+  que gira sozinho pelo sensor quando o celular deita e a página não gira, como no app do Claude): precisa do `playwright`.
 
 As páginas do mougus.com.br são estas com o "← Mougus", o favicon e o título do site em volta.
 

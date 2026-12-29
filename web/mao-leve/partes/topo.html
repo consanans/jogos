@@ -35,7 +35,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-user-select:none;user-s
 button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--amarelo);outline-offset:2px}
 svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 
-#app{position:fixed;inset:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app{position:fixed;inset:0;overflow:hidden;container-type:size;container-name:jogo;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #c{position:absolute;inset:0;width:100%;height:100%;display:block;background:#2A1A2E}
 
 /* a mira: um pontinho no meio, e o anel que pula pro galho (ou poste, ou quina) que o cipó agarra */
@@ -80,7 +80,7 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 
 /* a missão em andamento e o nome do lugar quando chega */
 #missao{position:absolute;left:50%;bottom:calc(14px + var(--sb));transform:translateX(-50%);z-index:4;pointer-events:none;
-  background:var(--vidro);border:2px solid rgba(245,192,46,.55);border-radius:16px;padding:6px 14px 7px;text-align:center;max-width:min(52vw,400px)}
+  background:var(--vidro);border:2px solid rgba(245,192,46,.55);border-radius:16px;padding:6px 14px 7px;text-align:center;max-width:min(52cqw,400px)}
 #missao small{display:block;font:800 11px/1.1 var(--f-txt);color:var(--amarelo)}
 #missao b{display:block;font:800 14.5px/1.25 var(--f-txt);text-wrap:balance}
 #missao em{display:block;font:400 20px/1.1 var(--f-tit);font-style:normal;font-variant-numeric:tabular-nums;margin-top:2px}
@@ -88,7 +88,7 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 #missao em.pouco{color:var(--rosa)}
 #lugar{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%);z-index:4;pointer-events:none;text-align:center;opacity:0;transition:opacity .6s;width:90%}
 #lugar.on{opacity:1}
-#lugar b{display:block;font:400 clamp(26px,6vw,44px)/1 var(--f-tit);color:var(--amarelo);text-shadow:0 3px 0 var(--rosa2),0 0 14px rgba(0,0,0,.6)}
+#lugar b{display:block;font:400 clamp(26px,6cqw,44px)/1 var(--f-tit);color:var(--amarelo);text-shadow:0 3px 0 var(--rosa2),0 0 14px rgba(0,0,0,.6)}
 #lugar small{display:block;font:800 15px/1.3 var(--f-txt);color:var(--creme);text-shadow:0 1px 0 var(--tinta),0 0 8px rgba(0,0,0,.8);margin-top:4px}
 #dica{position:absolute;left:50%;top:62%;transform:translateX(-50%);z-index:4;pointer-events:none;background:var(--vidro);border:1.5px solid var(--borda);border-radius:12px;padding:7px 12px;font:800 14px/1.2 var(--f-txt);white-space:nowrap}
 #dica kbd{display:inline-block;min-width:22px;margin-right:6px;background:var(--amarelo);color:var(--tinta);border:0;font:400 13px/1.3 var(--f-tit);text-align:center}
@@ -96,39 +96,61 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 /* o controle do celular deitado: o direcional sempre à vista na esquerda (o polegar pode encostar em qualquer
    ponto da metade esquerda que ele vai junto), os botões na direita com nome embaixo, e arrastar o resto gira a câmera */
 #toque{position:absolute;inset:0;z-index:4;pointer-events:none;--k:1}
-#stick{position:absolute;left:0;top:0;width:calc(132px*var(--k));height:calc(132px*var(--k));margin:calc(-66px*var(--k)) 0 0 calc(-66px*var(--k));border-radius:50%;
-  border:2.5px solid rgba(255,243,227,.5);background:radial-gradient(circle,rgba(24,13,20,.32) 0 48%,rgba(24,13,20,.5) 49% 100%);opacity:.75;transition:opacity .15s}
-#stick::before{content:'';position:absolute;inset:9%;border-radius:50%;border:2px dashed rgba(255,243,227,.28)}
+/* o direcional: a base escura com o anel de correr por fora (passou do anel, corre) e o miolo que segue o polegar */
+#stick{position:absolute;left:0;top:0;width:calc(144px*var(--k));height:calc(144px*var(--k));margin:calc(-72px*var(--k)) 0 0 calc(-72px*var(--k));border-radius:50%;
+  background:radial-gradient(circle,rgba(20,12,18,.5) 0 60%,rgba(20,12,18,.28) 61% 100%);box-shadow:inset 0 0 0 3px rgba(255,243,227,.75),0 3px 12px rgba(0,0,0,.35);opacity:.82;transition:opacity .15s}
+#stick::before{content:'';position:absolute;inset:19%;border-radius:50%;border:2px solid rgba(255,243,227,.3)}
+#stick::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:3px solid transparent;transition:border-color .12s}
+#stick .seta{position:absolute;left:50%;top:50%;width:0;height:0;margin:-6px 0 0 -6px;border:6px solid transparent;opacity:.75}
+#stick .seta.n{border-bottom-color:var(--creme);transform:translateY(calc(-58px*var(--k)))}
+#stick .seta.s{border-top-color:var(--creme);transform:translateY(calc(58px*var(--k)))}
+#stick .seta.l{border-right-color:var(--creme);transform:translateX(calc(-58px*var(--k)))}
+#stick .seta.o{border-left-color:var(--creme);transform:translateX(calc(58px*var(--k)))}
 #stick.on{opacity:1}
-#stick b{position:absolute;left:50%;transform:translateX(-50%);font:800 11px/1 var(--f-txt);color:var(--creme);opacity:.8;letter-spacing:.04em;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.6)}
-#stick .st-n{top:6%}#stick .st-s{bottom:-22px}
-#stick i{position:absolute;left:50%;top:50%;width:calc(56px*var(--k));height:calc(56px*var(--k));margin:calc(-28px*var(--k)) 0 0 calc(-28px*var(--k));border-radius:50%;background:rgba(255,243,227,.6);border:2.5px solid var(--creme);box-shadow:0 2px 8px rgba(0,0,0,.35)}
-#stick.corre i{background:var(--amarelo);border-color:var(--tinta)}
-#stick.corre{border-color:var(--amarelo)}
-.bt{position:absolute;pointer-events:auto;border-radius:50%;border:2.5px solid rgba(255,243,227,.55);background:rgba(24,13,20,.55);display:grid;place-items:center;align-content:center;gap:1px;color:var(--creme);touch-action:none;
-  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;box-shadow:0 2px 10px rgba(0,0,0,.3)}
-.bt svg{width:calc(30px*var(--k));height:calc(30px*var(--k));stroke-width:2.4}
-.bt span{font:800 calc(11px*var(--k))/1 var(--f-txt);letter-spacing:.03em}
-.bt.on{background:rgba(245,192,46,.7);border-color:var(--amarelo);color:var(--tinta);transform:scale(.94)}
-#t-cipo{width:calc(92px*var(--k));height:calc(92px*var(--k));right:calc(20px + var(--sr));bottom:calc(20px + var(--sb))}
-#t-cipo svg{width:calc(36px*var(--k));height:calc(36px*var(--k))}
-#t-cipo.mira{border-color:var(--amarelo);box-shadow:0 0 0 4px rgba(245,192,46,.4),0 2px 10px rgba(0,0,0,.3)}
-#t-pula{width:calc(72px*var(--k));height:calc(72px*var(--k));right:calc(20px + 104px*var(--k) + var(--sr));bottom:calc(14px + var(--sb))}
-#t-cam{width:calc(54px*var(--k));height:calc(54px*var(--k));right:calc(20px + 112px*var(--k) + var(--sr));bottom:calc(14px + 88px*var(--k) + var(--sb))}
-#t-cam svg{width:calc(22px*var(--k));height:calc(22px*var(--k))}
-#t-cam span{font-size:calc(9.5px*var(--k))}
-#t-acao{min-width:calc(84px*var(--k));height:calc(50px*var(--k));border-radius:16px;right:calc(20px + var(--sr));bottom:calc(26px + 148px*var(--k) + var(--sb));padding:0 14px;background:var(--amarelo);color:var(--tinta);border-color:var(--tinta);font:800 calc(14px*var(--k))/1.1 var(--f-txt);max-width:46vw;display:flex;align-items:center;justify-content:center;text-align:center}
-#t-olhar{position:absolute;right:calc(30% - 70px);top:46%;font:800 12px/1.3 var(--f-txt);color:var(--creme);text-align:center;opacity:.75;text-shadow:0 1px 3px rgba(0,0,0,.7);transition:opacity .8s;pointer-events:none}
-#t-olhar svg{display:block;margin:0 auto 4px;width:30px;height:30px}
+#stick em{position:absolute;left:50%;top:calc(-20px*var(--k));transform:translateX(-50%);font:800 calc(12px*var(--k))/1 var(--f-txt);font-style:normal;color:var(--creme);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.8);opacity:.85}
+#stick i{position:absolute;left:50%;top:50%;width:calc(62px*var(--k));height:calc(62px*var(--k));margin:calc(-31px*var(--k)) 0 0 calc(-31px*var(--k));border-radius:50%;
+  background:radial-gradient(circle at 35% 30%,#FFF8EE,#E6CFC0 70%);border:3px solid var(--tinta);box-shadow:0 4px 0 rgba(0,0,0,.35)}
+#stick.corre i{background:radial-gradient(circle at 35% 30%,#FFE58A,var(--amarelo) 70%)}
+#stick.corre::after{border-color:var(--amarelo);box-shadow:0 0 14px rgba(245,192,46,.55)}
+#stick.corre em{color:var(--amarelo);opacity:1}
+/* os botões da direita, em arco em volta do polegar: o cipó grande no canto, o pular do lado, a câmera em cima.
+   Cada um tem a cor dele no anel e no ícone; apertado, enche da cor e afunda. A área de toque passa do desenho. */
+.bt{position:absolute;pointer-events:auto;border-radius:50%;border:3px solid var(--c,var(--creme));background:rgba(20,12,18,.74);display:grid;place-items:center;align-content:center;gap:2px;color:var(--creme);touch-action:none;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;box-shadow:0 5px 0 rgba(0,0,0,.4),inset 0 2px 0 rgba(255,255,255,.1);transition:transform .06s,box-shadow .06s,background .06s}
+.bt::after{content:'';position:absolute;inset:calc(-12px*var(--k));border-radius:50%}
+.bt svg{width:calc(34px*var(--k));height:calc(34px*var(--k));stroke:var(--c,var(--creme));stroke-width:2.8}
+.bt span{font:800 calc(12px*var(--k))/1 var(--f-txt);letter-spacing:.05em;text-transform:uppercase;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.bt.on{background:var(--c,var(--creme));color:var(--tinta);transform:translateY(4px) scale(.95);box-shadow:0 1px 0 rgba(0,0,0,.4)}
+.bt.on svg{stroke:var(--tinta)}.bt.on span{text-shadow:none}
+#t-cipo{--c:var(--amarelo);width:calc(104px*var(--k));height:calc(104px*var(--k));right:calc(18px + var(--sr));bottom:calc(20px + var(--sb))}
+#t-cipo svg{width:calc(42px*var(--k));height:calc(42px*var(--k))}
+#t-cipo.mira{animation:pegou 0.9s ease-in-out infinite;background:rgba(80,58,10,.82)}
+@keyframes pegou{0%,100%{box-shadow:0 5px 0 rgba(0,0,0,.4),0 0 0 0 rgba(245,192,46,.65)}50%{box-shadow:0 5px 0 rgba(0,0,0,.4),0 0 0 calc(10px*var(--k)) rgba(245,192,46,0)}}
+#t-pula{--c:#FF8FB8;width:calc(84px*var(--k));height:calc(84px*var(--k));right:calc(18px + 112px*var(--k) + var(--sr));bottom:calc(14px + var(--sb))}
+#t-cam{--c:var(--creme);width:calc(64px*var(--k));height:calc(64px*var(--k));right:calc(18px + 28px*var(--k) + var(--sr));bottom:calc(20px + 118px*var(--k) + var(--sb))}
+#t-cam svg{width:calc(24px*var(--k));height:calc(24px*var(--k))}
+#t-cam span{font-size:calc(8.5px*var(--k));letter-spacing:0}
+#t-acao{--c:var(--tinta);min-width:calc(96px*var(--k));height:calc(54px*var(--k));border-radius:18px;right:calc(18px + 100px*var(--k) + var(--sr));bottom:calc(30px + 110px*var(--k) + var(--sb));padding:0 16px;
+  background:var(--amarelo);color:var(--tinta);border-color:var(--tinta);font:800 calc(15px*var(--k))/1.1 var(--f-txt);max-width:min(46cqw,320px);display:flex;align-items:center;justify-content:center;text-align:center;animation:surge .25s ease-out}
+#t-acao::after{border-radius:22px}
+#t-acao.on{background:#FFE58A}
+@keyframes surge{from{transform:scale(.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){#t-cipo.mira,#t-acao{animation:none}}
+#t-olhar{position:absolute;right:calc(30% - 70px);top:42%;font:800 13px/1.3 var(--f-txt);color:var(--creme);text-align:center;opacity:.8;text-shadow:0 1px 3px rgba(0,0,0,.8);transition:opacity .8s;pointer-events:none}
+#t-olhar svg{display:block;margin:0 auto 4px;width:32px;height:32px}
 #t-olhar.some{opacity:0}
-/* celular em pé: o jogo pede pra deitar */
-#vira{position:absolute;inset:0;z-index:7;background:rgba(24,13,20,.94);display:grid;place-items:center;align-content:center;gap:16px;padding:24px;text-align:center;color:var(--creme)}
-#vira b{font:400 26px/1.1 var(--f-tit);color:var(--amarelo)}
-#vira p{margin:0;font:700 15px/1.4 var(--f-txt);max-width:300px}
-#vira .cel{width:64px;height:104px;border:4px solid var(--creme);border-radius:12px;animation:deita 2.2s ease-in-out infinite}
+/* celular em pé: o jogo pede pra deitar (e gira sozinho quando o celular deita, mesmo que a página não gire) */
+#vira{position:absolute;inset:0;z-index:7;background:rgba(24,13,20,.95);display:grid;place-items:center;align-content:center;gap:16px;padding:24px;text-align:center;color:var(--creme)}
+#vira b{font:400 28px/1.1 var(--f-tit);color:var(--amarelo)}
+#vira p{margin:0;font:700 15px/1.45 var(--f-txt);max-width:310px}
+#vira .cel{width:64px;height:104px;border:4px solid var(--creme);border-radius:12px;position:relative;animation:deita 2.2s ease-in-out infinite}
+#vira .cel::after{content:'';position:absolute;left:50%;bottom:7px;width:16px;height:3px;margin-left:-8px;border-radius:2px;background:var(--creme)}
 @keyframes deita{0%,20%{transform:rotate(0)}55%,100%{transform:rotate(-90deg)}}
 @media (prefers-reduced-motion:reduce){#vira .cel{animation:none;transform:rotate(-90deg)}}
-#vira .bs{flex:none;padding:0 22px}
+#vira .pilha{display:grid;gap:10px;width:min(300px,100%)}
+#vira .bp{width:100%}
+#vira .bs{flex:none;padding:0 22px;width:100%}
+#vira small{font:600 12.5px/1.4 var(--f-txt);color:var(--creme2);max-width:300px}
 
 /* os balões do povo e da guarda */
 #baloes{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden}
@@ -142,7 +164,7 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .mais{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:400 20px/1 var(--f-tit);color:var(--amarelo);text-shadow:0 2px 0 var(--tinta),0 0 6px rgba(0,0,0,.6);white-space:nowrap}
 .mais.menos{color:var(--rosa)}
 #toast{position:absolute;left:50%;top:36%;z-index:5;transform:translate(-50%,-50%) scale(.9);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;
-  background:var(--vidro);border:2px solid var(--borda);border-radius:18px;padding:10px 16px;font:800 16px/1.3 var(--f-txt);text-align:center;max-width:min(86vw,440px);text-wrap:balance}
+  background:var(--vidro);border:2px solid var(--borda);border-radius:18px;padding:10px 16px;font:800 16px/1.3 var(--f-txt);text-align:center;max-width:min(86cqw,440px);text-wrap:balance}
 #toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #toast b{color:var(--amarelo)}
 
@@ -152,8 +174,8 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .tela.escura{background:rgba(20,12,18,.62)}
 .cartaz{width:min(100%,460px);background:var(--vidro);border:2px solid var(--borda);border-radius:24px;padding:20px 20px 18px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
 .sobre{margin:0;font:800 13px/1.2 var(--f-txt);color:var(--apagado)}
-h1,h2{margin:6px 0 0;font:400 clamp(40px,12vw,58px)/1 var(--f-tit);color:var(--amarelo);text-shadow:0 4px 0 var(--rosa2)}
-h2{font-size:clamp(26px,8vw,36px)}
+h1,h2{margin:6px 0 0;font:400 clamp(40px,12cqw,58px)/1 var(--f-tit);color:var(--amarelo);text-shadow:0 4px 0 var(--rosa2)}
+h2{font-size:clamp(26px,8cqw,36px)}
 .sub{margin:6px 0 12px;font:800 17px/1.25 var(--f-txt);color:var(--creme)}
 .como{margin:0 0 12px;padding:0;list-style:none;display:grid;gap:7px}
 .como li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:10px;align-items:start;font:500 14.5px/1.35 var(--f-txt);color:var(--creme2)}
@@ -191,11 +213,11 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
 .mapa-topo b{font:400 22px/1 var(--f-tit);color:var(--amarelo)}
 .mapa-topo small{display:block;font:700 13px/1.2 var(--f-txt);color:var(--apagado);margin-top:3px}
 .mapa-corpo{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:10px}
-@media (min-width:700px){.mapa-corpo{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
+@container jogo (min-width:700px){.mapa-corpo{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}}
 #mapa-cv{width:100%;aspect-ratio:1;border-radius:14px;background:#2A1A2E;display:block}
-.lugares{margin:0;padding:0;list-style:none;display:grid;gap:6px;align-content:start;max-height:min(62vh,520px);overflow:auto}
+.lugares{margin:0;padding:0;list-style:none;display:grid;gap:6px;align-content:start;max-height:min(62cqh,520px);overflow:auto}
 /* celular deitado: o mapa cabe inteiro na altura da tela, sem rolar */
-@media (max-height:520px){#mapa-cv{width:auto;height:calc(100dvh - 104px);max-width:100%;justify-self:center}.lugares{max-height:calc(100dvh - 104px)}}
+@container jogo (max-height:520px){#mapa-cv{width:auto;height:calc(100cqh - 104px);max-width:100%;justify-self:center}.lugares{max-height:calc(100cqh - 104px)}}
 .lugares li{border-radius:12px;background:rgba(255,243,227,.06);border:1px solid var(--borda);padding:8px 10px}
 .lugares li b{display:block;font:800 14px/1.2 var(--f-txt)}
 .lugares li small{display:block;font:600 12.5px/1.4 var(--f-txt);color:var(--creme2);margin-top:3px}
@@ -218,7 +240,7 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
 /* o fim do dia: a ficha de procurado */
 .prej{margin:10px 0 6px;display:flex;flex-direction:column}
 .prej small{font:800 13px/1.2 var(--f-txt);color:var(--apagado)}
-.prej b{font:400 clamp(34px,10vw,48px)/1.05 var(--f-tit);color:var(--creme);font-variant-numeric:tabular-nums}
+.prej b{font:400 clamp(34px,10cqw,48px)/1.05 var(--f-tit);color:var(--creme);font-variant-numeric:tabular-nums}
 #f-lista{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px;font:500 15px/1.3 var(--f-txt);color:var(--creme2)}
 #f-lista li{display:flex;justify-content:space-between;gap:10px}
 #f-lista li span:last-child{font-weight:800;color:var(--creme);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -228,13 +250,13 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
 #carrega{position:absolute;inset:0;z-index:7;display:grid;place-items:center;background:var(--fora);text-align:center;padding:20px}
 #carrega p{margin:0;font:800 16px/1.4 var(--f-txt);color:var(--creme2)}
 #carrega .t{font:400 34px/1 var(--f-tit);color:var(--amarelo);margin-bottom:14px}
-#carrega .barra{width:min(70vw,260px);height:8px;border-radius:4px;background:rgba(255,243,227,.14);margin:14px auto 0;overflow:hidden}
+#carrega .barra{width:min(70cqw,260px);height:8px;border-radius:4px;background:rgba(255,243,227,.14);margin:14px auto 0;overflow:hidden}
 #carrega .barra span{display:block;height:100%;width:0;background:var(--rosa);transition:width .2s}
 #carrega.erro .barra{display:none}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
-@media (max-width:560px){.relogio b{font-size:22px}.relogio small{display:none}.chip b{font-size:13.5px}.chip{padding:4px 7px 5px;max-width:150px}#mini{width:88px;height:88px}#missao{max-width:calc(100vw - 230px)}}
-@media (max-height:460px){#mini{width:82px;height:82px}.relogio small{display:none}#toque{--k:.88}}
-@media (max-height:340px){#toque{--k:.78}}
+@container jogo (max-width:560px){.relogio b{font-size:22px}.relogio small{display:none}.chip b{font-size:13.5px}.chip{padding:4px 7px 5px;max-width:150px}#mini{width:88px;height:88px}#missao{max-width:calc(100cqw - 230px)}}
+@container jogo (max-height:460px){#mini{width:82px;height:82px}.relogio small{display:none}#toque{--k:.88}}
+@container jogo (max-height:340px){#toque{--k:.78}}
 </style>
 </head>
 <body>
@@ -255,7 +277,7 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
       <div class="dir">
         <div class="bts-topo">
           <button id="b-mapa" class="br" aria-label="Mapa"><svg class="i" viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg></button>
-          <button id="b-cheia" class="br" aria-label="Tela cheia" hidden><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+          <button id="b-gira" class="br" aria-label="Virar a tela pro outro lado" hidden><svg class="i" viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3M18 3v4h-4M6 21v-4h4"/></svg></button><button id="b-cheia" class="br" aria-label="Tela cheia" hidden><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
           <button id="b-pausa" class="br" aria-label="Pausar"><svg class="i" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
         </div>
         <canvas id="mini" aria-label="Mapinha: toca pra abrir o mapa"></canvas>
@@ -266,14 +288,14 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
     <div id="dica" hidden></div>
   </div>
   <div id="toque" hidden>
-    <div id="stick" aria-hidden="true"><b class="st-n">correr</b><i></i><b class="st-s">andar</b></div>
+    <div id="stick" aria-hidden="true"><em>correr</em><span class="seta n"></span><span class="seta s"></span><span class="seta l"></span><span class="seta o"></span><i></i></div>
     <div id="t-olhar"><svg class="i" viewBox="0 0 24 24"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>arrasta aqui<br>pra girar a câmera</div>
     <button id="t-acao" class="bt" hidden></button>
     <button id="t-cam" class="bt" aria-label="Câmera atrás do macaco"><svg class="i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg><span>câmera</span></button>
     <button id="t-pula" class="bt" aria-label="Pular"><svg class="i" viewBox="0 0 24 24"><path d="M12 19V6M6 11l6-6 6 6"/></svg><span>pular</span></button>
     <button id="t-cipo" class="bt" aria-label="Cipó: segura pra agarrar"><svg class="i" viewBox="0 0 24 24"><path d="M12 2v6c0 3-4 3-4 7a4 4 0 0 0 8 0"/><path d="M12 8c2 0 4 1 4 3"/></svg><span>cipó</span></button>
   </div>
-  <div id="vira" hidden><div class="cel"></div><b>Deita o celular</b><p>O Mão Leve é jogado com o celular deitado: o polegar esquerdo anda e o direito aperta os botões.</p><button id="b-vira" class="bs">Jogar em pé mesmo</button></div>
+  <div id="vira" hidden><div class="cel"></div><b>Deita o celular</b><p>O Mão Leve se joga deitado: o polegar esquerdo anda e o direito aperta os botões. Deitou, o jogo gira junto.</p><div class="pilha"><button id="b-gira-ja" class="bp">Deitei e não girou</button><button id="b-vira" class="bs">Jogar em pé mesmo</button></div><small>No app do Claude e no iPhone com a rotação travada a tela não gira sozinha: aí o jogo gira ele mesmo.</small></div>
   <div id="toast" role="status" aria-live="polite"></div>
 
   <section id="inicio" class="tela" hidden>
@@ -298,6 +320,7 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
         <button id="b-volta" class="bp">Continuar</button>
         <div class="bts"><button id="b-mapa2" class="bs">Mapa</button><button id="b-aj2" class="bs">Ajustes</button></div>
         <div class="bts"><button id="b-som" class="bs">Som: ligado</button><button id="b-fecha" class="bs">Encerrar o dia</button></div>
+        <div class="bts"><button id="b-empe" class="bs" hidden>Jogar com o celular em pé</button></div>
       </div>
     </div>
   </section>

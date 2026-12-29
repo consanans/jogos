@@ -8,6 +8,13 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const TAU = Math.PI * 2;
 const V0 = () => new THREE.Vector3();
+// o giro: quando o celular deita e a página não gira junto (no app do Claude, ou com a rotação travada), o jogo
+// gira ele mesmo 90 graus. Aí a largura e a altura do jogo são as da tela trocadas, e o toque (que vem nas
+// coordenadas da tela) precisa ser traduzido pro jogo girado. Tudo que mede a tela passa por aqui.
+const GIRO = { a: 0 };
+const VW = () => GIRO.a ? innerHeight : innerWidth;
+const VH = () => GIRO.a ? innerWidth : innerHeight;
+function pt(e) { const x = e.clientX, y = e.clientY; return GIRO.a === 90 ? [y, innerWidth - x] : GIRO.a === -90 ? [innerHeight - y, x] : [x, y]; }
 
 // sorteio que sempre dá o mesmo resultado pra mesma semente (a tarde do dia é igual pra todo mundo)
 function rng(seed) {

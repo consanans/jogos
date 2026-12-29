@@ -313,7 +313,7 @@ function larga(semEmbalo) {
 const olho = V0(), camAlvo = V0();
 let fovAtual = 82, rolar = 0;
 function camera3(dt) {
-  const P = S.p, W = innerWidth, H = innerHeight, asp = W / H;
+  const P = S.p, W = VW(), H = VH(), asp = W / H;
   if (S.demo) {
     // a câmera da entrada: voa devagar em volta do Centro
     const t = S.tempoReal * 0.045;
@@ -640,8 +640,9 @@ function aplicaQualidade() {
 function aplicaTamanho() {
   pr = PRS[prI];
   renderer.setPixelRatio(pr);
-  renderer.setSize(innerWidth, innerHeight, false);
-  const w = Math.round(innerWidth * pr), h = Math.round(innerHeight * pr);
+  document.documentElement.classList.toggle('baixo', VH() <= 460);
+  renderer.setSize(VW(), VH(), false);
+  const w = Math.round(VW() * pr), h = Math.round(VH() * pr);
   const am = AJ.qual === 'leve' ? 0 : AJ.qual === 'bonita' ? 4 : w * h < 1.4e6 ? 4 : 2;
   pos.tamanho(w, h, am);
   refl.tamanho(w, h, nivelFx() >= 2 ? 2 : 4);
@@ -789,7 +790,7 @@ function controles() {
   // --- os botões de toque ---
   const segura = (id, on, off) => {
     const b = $(id);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ligaToque(); b.classList.add('on'); on(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } });
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ligaToque(); b.classList.add('on'); vibra(10); on(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } });
     const fim = e => { b.classList.remove('on'); off && off(); };
     b.addEventListener('pointerup', fim); b.addEventListener('pointercancel', fim); b.addEventListener('lostpointercapture', fim);
   };
@@ -799,9 +800,12 @@ function controles() {
   // o botão de ação responde no encostar (o clique do celular demora e às vezes escapa no meio do arrasto)
   segura('#t-acao', () => faz(), null);
   $('#b-cheia').addEventListener('click', telaCheia);
-  $('#b-vira').addEventListener('click', () => { viraFora = true; confereVira(); });
-  addEventListener('orientationchange', () => setTimeout(confereVira, 250));
-  addEventListener('resize', () => { poeControles(); confereVira(); });
+  $('#b-vira').addEventListener('click', () => { viraFora = true; GS.manual = 0; aplicaGiro(); confereVira(); });
+  $('#b-gira-ja').addEventListener('click', () => { pedeSensor(); GS.manual = 90; GS.inv = false; viraFora = false; aplicaGiro(); confereVira(); });
+  $('#b-gira').addEventListener('click', () => { GS.inv = !GS.inv; aplicaGiro(); toast('Virei a tela pro outro lado.', 1.6); });
+  $('#b-empe').addEventListener('click', () => { viraFora = true; GS.manual = 0; GS.emPe = true; aplicaGiro(); confereVira(); });
+  addEventListener('orientationchange', () => setTimeout(() => { aplicaGiro(); confereVira(); }, 250));
+  addEventListener('resize', () => { aplicaGiro(); poeControles(); confereVira(); });
 }
 // o direcional que nasce onde o polegar encosta (metade esquerda) e o arrasto que olha (o resto)
 const TQ = { stick: null, olhar: new Map() };
@@ -812,16 +816,17 @@ function ligaToque() {
 }
 // onde o direcional descansa: no canto de baixo à esquerda, longe da borda do celular (a barra de gesto do sistema)
 function restoStick() {
-  const k = AJ.bt || 1, cs = getComputedStyle(document.documentElement);
+  const k = AJ.bt || 1, cs = getComputedStyle($('#app'));
   const sl = parseFloat(cs.getPropertyValue('--sl')) || 0, sb = parseFloat(cs.getPropertyValue('--sb')) || 0;
-  const kk = k * (innerHeight <= 340 ? 0.78 : innerHeight <= 460 ? 0.88 : 1);
-  return [sl + 30 + 66 * kk, innerHeight - sb - 30 - 66 * kk];
+  const kk = k * (VH() <= 340 ? 0.78 : VH() <= 460 ? 0.88 : 1);
+  return [sl + 34 + 72 * kk, VH() - sb - 30 - 72 * kk];
 }
 function poeControles() {
   const t = $('#toque'), k = AJ.bt || 1;
-  t.style.setProperty('--k', String(k * (innerHeight <= 340 ? 0.78 : innerHeight <= 460 ? 0.88 : 1)));
+  t.style.setProperty('--k', String(k * (VH() <= 340 ? 0.78 : VH() <= 460 ? 0.88 : 1)));
   if (!TQ.stick) { const [x, y] = restoStick(); $('#stick').style.transform = `translate(${x}px,${y}px)`; }
-  $('#b-cheia').hidden = !(toqueOn && document.fullscreenEnabled && !document.fullscreenElement && modo === 'jogo');
+  $('#b-cheia').hidden = !(toqueOn && document.fullscreenEnabled && !document.fullscreenElement && modo === 'jogo' && !GIRO.a);
+  $('#b-gira').hidden = !(GIRO.a && modo === 'jogo');
   let olhou = false; try { olhou = !!localStorage.getItem('maoleve-olhou'); } catch (x) { /* ok */ }
   if (olhou) $('#t-olhar').classList.add('some');
 }
@@ -835,37 +840,101 @@ document.addEventListener('fullscreenchange', () => poeControles());
 // o celular em pé: pede pra deitar (dá pra jogar em pé mesmo, se a pessoa quiser)
 let viraFora = false, viraOn = false;
 function confereVira() {
-  viraOn = toqueOn && modo === 'jogo' && !viraFora && innerHeight > innerWidth * 1.05;
+  viraOn = toqueOn && modo === 'jogo' && !viraFora && !GIRO.a && innerHeight > innerWidth * 1.05;
   $('#vira').hidden = !viraOn;
   if (viraOn) { IN.fx = IN.fz = 0; IN.cipo = false; }
+  const be = $('#b-empe'); if (be) be.hidden = !GIRO.a;
+}
+// vibrar de leve no toque (onde o celular deixa; o iPhone não deixa)
+function vibra(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) { /* ok */ } }
+// ---- o giro: o sensor diz pra que lado o celular deitou; a página em pé, o jogo gira 90 graus pra esse lado ----
+// O sinal do sensor muda de aparelho pra aparelho (o iPhone mede ao contrário do Android): quando a tela tá
+// virada pro alto (o z), ele mesmo diz o sinal certo; quase em pé, vale o do aparelho.
+const GS = { sensor: false, quer: 0, cand: 0, desde: 0, manual: 0, inv: false, emPe: false, sinal: /iPhone|iPad|iPod/i.test(navigator.userAgent) ? -1 : 1, ligado: false };
+function noSensor(e) {
+  const g = e.accelerationIncludingGravity; if (!g || g.x == null || g.y == null) return;
+  const s = g.z != null && Math.abs(g.z) > 3 ? Math.sign(g.z) : GS.sinal, x = g.x * s, y = g.y * s;
+  GS.sensor = true;
+  let c = GS.cand;
+  if (Math.abs(x) > 5.5 && Math.abs(x) > Math.abs(y) * 1.5) c = x > 0 ? 90 : -90;
+  else if (Math.abs(y) > 6 && Math.abs(y) > Math.abs(x) * 1.5) c = 0;
+  const agora = performance.now();
+  if (c !== GS.cand) { GS.cand = c; GS.desde = agora; }
+  if (c !== GS.quer && agora - GS.desde > 300) { GS.quer = c; if (c) { GS.manual = 0; GS.emPe = false; } aplicaGiro(); confereVira(); }
+}
+function pedeSensor() {
+  if (GS.ligado || !celular) return;
+  const liga = () => { if (GS.ligado) return; GS.ligado = true; addEventListener('devicemotion', noSensor); };
+  try {
+    if (typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission) DeviceMotionEvent.requestPermission().then(r => { if (r === 'granted') liga(); }).catch(() => {});
+    else liga();
+  } catch (e) { /* ok */ }
+}
+function giroAlvo() {
+  if (!celular || innerHeight <= innerWidth * 1.05) return 0;   // a página já deitou sozinha (ou é computador)
+  const a = GS.sensor && GS.quer ? GS.quer : GS.emPe ? 0 : GS.manual;
+  return GS.inv ? -a : a;
+}
+// as bordas seguras (o entalhe, a barra de gesto) são da tela de verdade: no jogo girado, cada uma vai pra outro lado
+function bordas() {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  document.body.appendChild(d); const c = getComputedStyle(d), r = [c.paddingTop, c.paddingRight, c.paddingBottom, c.paddingLeft].map(v => parseFloat(v) || 0); d.remove();
+  return r;
+}
+function aplicaGiro() {
+  const a = giroAlvo(), app = $('#app'), st = app.style, mudou = a !== GIRO.a;
+  GIRO.a = a;
+  const be = $('#b-empe'); if (be) be.hidden = !a;
+  if (a) {
+    const [t, r, b, l] = bordas(), W = innerWidth, H = innerHeight;
+    Object.assign(st, { inset: 'auto', left: '0', top: '0', width: H + 'px', height: W + 'px', transformOrigin: '0 0', transform: a === 90 ? `translate(${W}px,0) rotate(90deg)` : `translate(0,${H}px) rotate(-90deg)` });
+    // a = 90: a esquerda do jogo é o alto da tela; a = -90: é o pé da tela
+    const [sl, sti, sr, sb] = a === 90 ? [t, r, b, l] : [b, l, t, r];
+    st.setProperty('--sl', sl + 'px'); st.setProperty('--st', sti + 'px'); st.setProperty('--sr', sr + 'px'); st.setProperty('--sb', sb + 'px');
+  } else if (mudou) {
+    for (const k of ['inset', 'left', 'top', 'width', 'height', 'transformOrigin', 'transform']) st[k] = '';
+    for (const k of ['--sl', '--st', '--sr', '--sb']) st.removeProperty(k);
+  }
+  document.documentElement.classList.toggle('girado', !!a);
+  if (mudou) {
+    if (TQ.stick) { TQ.stick = null; IN.fx = IN.fz = 0; IN.corre = false; $('#stick').classList.remove('on', 'corre'); $('#stick i').style.transform = ''; }
+    TQ.olhar.clear();
+    if (renderer) aplicaTamanho();
+    poeControles();
+    if (modo === 'mapa' && typeof desenhaMapaGrande === 'function') desenhaMapaGrande();
+  }
 }
 function toqueDown(e) {
   if (modo !== 'jogo') return;
   Som.liga();
-  if (!TQ.stick && e.clientX < innerWidth * 0.45) {
+  const [ex, ey] = pt(e);
+  if (!TQ.stick && ex < VW() * 0.45) {
     // perto do direcional, o polegar pega ele onde ele tá; longe, o direcional vai até o polegar
-    const [rx, ry] = restoStick(), perto = Math.hypot(e.clientX - rx, e.clientY - ry) < 80 * (AJ.bt || 1);
-    const x0 = perto ? rx : e.clientX, y0 = perto ? ry : clamp(e.clientY, 80, innerHeight - 50);
+    const [rx, ry] = restoStick(), perto = Math.hypot(ex - rx, ey - ry) < 86 * (AJ.bt || 1);
+    const x0 = perto ? rx : ex, y0 = perto ? ry : clamp(ey, 90, VH() - 60);
     TQ.stick = { id: e.pointerId, x0, y0 };
     const s = $('#stick'); s.style.transform = `translate(${x0}px,${y0}px)`; s.classList.add('on');
     toqueMove(e);
-  } else { TQ.olhar.set(e.pointerId, { x: e.clientX, y: e.clientY }); $('#t-olhar').classList.add('some'); try { localStorage.setItem('maoleve-olhou', '1'); } catch (x) { /* ok */ } }
+  } else { TQ.olhar.set(e.pointerId, { x: ex, y: ey }); $('#t-olhar').classList.add('some'); try { localStorage.setItem('maoleve-olhou', '1'); } catch (x) { /* ok */ } }
 }
 function toqueMove(e) {
   if (modo !== 'jogo') return;
+  const [ex, ey] = pt(e);
   if (TQ.stick && TQ.stick.id === e.pointerId) {
-    const raio = 52 * (AJ.bt || 1);
-    let dx = (e.clientX - TQ.stick.x0) / raio, dy = (e.clientY - TQ.stick.y0) / raio;
+    const raio = 56 * (AJ.bt || 1);
+    let dx = (ex - TQ.stick.x0) / raio, dy = (ey - TQ.stick.y0) / raio;
     if (Math.hypot(dx, dy) < 0.12) dx = dy = 0;   // a zona morta: o polegar parado não anda
     const L = Math.hypot(dx, dy); if (L > 1.25) { dx *= 1.25 / L; dy *= 1.25 / L; }
     IN.fx = clamp(dx, -1, 1); IN.fz = clamp(-dy, -1, 1);
-    IN.corre = L > 0.9;
+    const corria = IN.corre; IN.corre = L > 0.95;
+    if (IN.corre && !corria) vibra(6);
     $('#stick').classList.toggle('corre', IN.corre);
-    $('#stick i').style.transform = `translate(${dx * 38 * (AJ.bt || 1)}px,${dy * 38 * (AJ.bt || 1)}px)`;
+    $('#stick i').style.transform = `translate(${dx * 42 * (AJ.bt || 1)}px,${dy * 42 * (AJ.bt || 1)}px)`;
     return;
   }
   const o = TQ.olhar.get(e.pointerId);
-  if (o) { IN.olhaX += (e.clientX - o.x) * 0.0058; IN.olhaY += (e.clientY - o.y) * 0.0058; o.x = e.clientX; o.y = e.clientY; }
+  if (o) { IN.olhaX += (ex - o.x) * 0.0058; IN.olhaY += (ey - o.y) * 0.0058; o.x = ex; o.y = ey; }
 }
 function toqueUp(e) {
   if (TQ.stick && TQ.stick.id === e.pointerId) { TQ.stick = null; IN.fx = IN.fz = 0; IN.corre = false; const s = $('#stick'); s.classList.remove('on', 'corre'); $('#stick i').style.transform = ''; poeControles(); }
@@ -886,6 +955,7 @@ async function inicia() {
     ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     celular = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
     if (celular || AJ.toque === 'sempre') toqueOn = true;
+    if (celular && !(typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission)) pedeSensor();
     prI = celular ? 3 : 5; nivelAuto = celular ? 1 : 2;
     carregando('Esperando as letras…', 0.03);
     await Promise.race([Promise.all([document.fonts.load('400 40px Bungee'), document.fonts.load('800 30px Rubik'), document.fonts.load('700 30px Rubik')]), new Promise(r => setTimeout(r, 2500))]).catch(() => {});
@@ -894,7 +964,7 @@ async function inicia() {
     carregando('Levantando Londrina…', 0.62); await new Promise(r => setTimeout(r, 0));
     matsGente(T);
     cena = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.06, 1700);
+    camera = new THREE.PerspectiveCamera(70, VW() / VH(), 0.06, 1700);
     cena.add(camera);
     cid = montaCidade(cena, T);
     carregando('Acordando o bando…', 0.8); await new Promise(r => setTimeout(r, 0));
