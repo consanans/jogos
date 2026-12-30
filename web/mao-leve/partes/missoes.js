@@ -438,22 +438,57 @@ function soltoDaRede() {
 
 // ---------- os carros: vão e voltam em algumas avenidas, param pra quem tá na frente ----------
 const CORES_CARRO = ['#D8323A', '#F3EFE8', '#1F1B24', '#B8BCC4', '#3D5A9C', '#7A2238', '#F5C02E', '#E07A3A', '#5A4A6A'].map(h => new THREE.Color(h));
+// O carro: um sedã de perfil de verdade (capô, para-brisa inclinado, teto, vidro traseiro, porta-malas), extrudado
+// com a quina arredondada, em quatro peças instanciadas: a lata (pintura com verniz, a cor de cada um), o vidro
+// escuro que espelha o céu, o resto (pneu, calota, para-choque) e as luzes (farol e lanterna, que acendem de noite).
+const CARRO = { pecas: [], luz: null };
+function carroGeos() {
+  const ext = (pts, larg, bev) => {
+    const sh = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y))); sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: larg - bev * 2, bevelEnabled: bev > 0, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 1 });
+    g.translate(0, 0, -(larg - bev * 2) / 2); g.rotateY(-Math.PI / 2); g.deleteAttribute('uv'); g.computeVertexNormals();
+    return g;
+  };
+  const pinta = (g, c) => { g = g.index ? g : soldaVertices(g, false); if (g.attributes.uv) g.deleteAttribute('uv'); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set(c, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+  const lata = junta([
+    pinta(ext([[-2.15, 0.33], [2.08, 0.33], [2.2, 0.5], [2.18, 0.72], [1.96, 0.82], [1.06, 0.93], [-1.55, 0.96], [-2.06, 0.92], [-2.2, 0.72], [-2.18, 0.42]], 1.8, 0.07), [1, 1, 1]),
+    pinta(ext([[0.3, 1.38], [-0.88, 1.4], [-0.88, 1.47], [0.24, 1.45]], 1.5, 0.03), [1, 1, 1]),
+    ...[-1, 1].map(s => { const g = new THREE.BoxGeometry(0.14, 0.1, 0.22); g.translate(s * 0.98, 0.98, 0.95); return pinta(g, [1, 1, 1]); }),
+  ]);
+  const vidro = junta([pinta(ext([[1.07, 0.9], [0.32, 1.4], [-0.86, 1.42], [-1.52, 0.95]], 1.64, 0.04), [1, 1, 1])]);
+  const resto = [];
+  for (const [x, z] of [[-0.86, -1.34], [0.86, -1.34], [-0.86, 1.36], [0.86, 1.36]]) {
+    const p = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 18); p.rotateZ(Math.PI / 2); p.translate(x, 0.34, z); resto.push(pinta(p, [0.035, 0.035, 0.04]));
+    const c = new THREE.CylinderGeometry(0.19, 0.19, 0.03, 14); c.rotateZ(Math.PI / 2); c.translate(x + Math.sign(x) * 0.115, 0.34, z); resto.push(pinta(c, [0.3, 0.3, 0.32]));
+  }
+  for (const z of [2.16, -2.17]) { const b = new THREE.BoxGeometry(1.86, 0.16, 0.14); b.translate(0, 0.4, z); resto.push(pinta(b, [0.09, 0.09, 0.1])); }
+  { const b = new THREE.BoxGeometry(1.2, 0.12, 0.04); b.translate(0, 0.57, 2.2); resto.push(pinta(b, [0.05, 0.05, 0.06])); }   // a grade
+  const luz = [];
+  for (const s of [-1, 1]) {
+    const f = new THREE.BoxGeometry(0.42, 0.12, 0.06); f.translate(s * 0.62, 0.66, 2.16); luz.push(pinta(f, [1, 0.95, 0.82]));
+    const l = new THREE.BoxGeometry(0.4, 0.13, 0.06); l.translate(s * 0.62, 0.76, -2.2); luz.push(pinta(l, [1, 0.06, 0.04]));
+  }
+  return { lata, vidro, resto: junta(resto), luz: junta(luz) };
+}
 function montaCarros() {
-  const m = new Monta();
-  const corpo = [1, 1, 1], vidro = [0.1, 0.1, 0.12], roda = [0.06, 0.06, 0.07], farol = [2.2, 2.0, 1.6];
-  m.caixa(-0.9, 0.34, -2.1, 0.9, 0.95, 2.1, corpo, 1);
-  m.caixa(-0.8, 0.95, -1.2, 0.8, 1.5, 0.9, vidro, 1);
-  m.caixa(-0.78, 1.5, -1.1, 0.78, 1.56, 0.8, corpo, 1);
-  [[-0.92, -1.35], [0.92, -1.35], [-0.92, 1.35], [0.92, 1.35]].forEach(([x, z]) => m.caixa(x - 0.14 * Math.sign(x) - 0.12, 0, z - 0.34, x - 0.14 * Math.sign(x) + 0.12, 0.62, z + 0.34, roda, 1));
-  m.caixa(-0.7, 0.6, 2.1, -0.35, 0.78, 2.13, farol, 1); m.caixa(0.35, 0.6, 2.1, 0.7, 0.78, 2.13, farol, 1);
-  const mat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.25, clearcoat: 1, clearcoatRoughness: 0.08 });
+  const G = carroGeos();
+  const mats = {
+    lata: new THREE.MeshPhysicalMaterial({ roughness: 0.38, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    vidro: new THREE.MeshPhysicalMaterial({ color: '#0B0E12', roughness: 0.04, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.02 }),
+    resto: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.2 }),
+    luz: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  };
   const lin = (eixo, k, a, b) => { const n = Math.max(1, Math.round((b - a) / 70)); for (let i = 0; i < n * 2; i++) carros.push({ eixo, k, a, b, s: lerp(a + 4, b - 4, (i + 0.5) / (n * 2)), dir: i % 2 ? 1 : -1, vel: 0, vmax: 10 + (i * 7 % 5), cor: CORES_CARRO[(carros.length * 3 + k + 9) % CORES_CARRO.length] }); };
   for (const k of [-5, -1, 1, 5]) { let i0 = null; for (let i = -NB; i <= NB; i++) { const tem = i < NB && RUA_H[k + ',' + i] && !calcadao(k, i); if (tem && i0 === null) i0 = i; if (!tem && i0 !== null) { if (i - i0 >= 3) lin('h', k, i0 * GR, i * GR); i0 = null; } } }
   for (const k of [-4, -1, 3, 5]) { let j0 = null; for (let j = -NB; j <= NB; j++) { const tem = j < NB && RUA_V[k + ',' + j]; if (tem && j0 === null) j0 = j; if (!tem && j0 !== null) { if (j - j0 >= 3) lin('v', k, j0 * GR, j * GR); j0 = null; } } }
-  carrosM = new THREE.InstancedMesh(m.geo(), mat, Math.max(1, carros.length));
+  const n = Math.max(1, carros.length);
+  CARRO.pecas = ['lata', 'vidro', 'resto', 'luz'].map(k => {
+    const o = new THREE.InstancedMesh(G[k], mats[k], n);
+    o.castShadow = k !== 'luz'; o.receiveShadow = k !== 'luz'; o.frustumCulled = false; cena.add(o); return o;
+  });
+  carrosM = CARRO.pecas[0];
   carros.forEach((c, i) => carrosM.setColorAt(i, c.cor));
-  carrosM.castShadow = carrosM.receiveShadow = true; carrosM.frustumCulled = false;
-  cena.add(carrosM);
+  CARRO.luz = mats.luz;
 }
 const mxC = new THREE.Matrix4(), qC = new THREE.Quaternion(), pC = V0(), sC = new THREE.Vector3(1, 1, 1);
 function passoCarros(dt) {
@@ -481,9 +516,13 @@ function passoCarros(dt) {
 function desenhaCarros() {
   carros.forEach((c, i) => {
     const ang = c.eixo === 'h' ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI);
-    qC.setFromAxisAngle(EIXO_Y, ang); pC.set(c.x, 0, c.z); mxC.compose(pC, qC, sC); carrosM.setMatrixAt(i, mxC);
+    qC.setFromAxisAngle(EIXO_Y, ang); pC.set(c.x, 0, c.z); mxC.compose(pC, qC, sC);
+    for (const o of CARRO.pecas) o.setMatrixAt(i, mxC);
   });
-  carrosM.instanceMatrix.needsUpdate = true;
+  for (const o of CARRO.pecas) o.instanceMatrix.needsUpdate = true;
+  // farol e lanterna: de dia é a lente (clara, sem brilho), de noite acendem e o bloom faz o halo
+  const nt = ceu ? ceu.noite : 0;
+  CARRO.luz.color.setScalar(lerp(0.55, 5.5, sstep(0.1, 0.7, nt)));
 }
 
 // ---------- as missões em andamento ----------

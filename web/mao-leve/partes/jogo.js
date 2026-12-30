@@ -526,24 +526,32 @@ function luzes(f) {
   const sd = ceu.sol, alvo = S.demo ? camera.position : S.p.p;
   sol.position.set(alvo.x + sd.x * 140, Math.max(sd.y, 0.05) * 140, alvo.z + sd.z * 140);
   sol.target.position.set(alvo.x, 0, alvo.z); sol.target.updateMatrixWorld();
-  sol.color.copy(ceu.corSol);
-  sol.intensity = 3.4 * sstep(-0.04, 0.05, sd.y);
-  hemi.color.copy(ceu.corZenite); hemi.groundColor.set('#6A4030');
-  hemi.intensity = lerp(0.6, 0.28, ceu.noite);
-  lua.intensity = ceu.noite * 0.55; lua.position.set(alvo.x + 40, 80, alvo.z + 30); lua.target.position.set(alvo.x, 0, alvo.z); lua.target.updateMatrixWorld();
-  cena.environmentIntensity = lerp(0.95, 0.35, ceu.noite);
+  // o sol baixo esquenta a luz, mas sem tingir tudo de laranja (o olho e a câmera compensam)
+  sol.color.copy(ceu.corSol).lerp(new THREE.Color(1, 0.93, 0.84), 0.35);
+  sol.intensity = 3.9 * sstep(-0.04, 0.05, sd.y);
+  // de noite o céu da cidade não é preto: o azul-acinzentado do brilho das luzes nas nuvens
+  // a luz do céu de dia meio neutra: o azul puro do zênite deixava toda sombra azul-piscina
+  hemi.color.copy(ceu.corZenite).lerp(new THREE.Color('#C9CED6'), 0.5 * (1 - ceu.noite)).lerp(new THREE.Color('#5A6784'), ceu.noite); hemi.groundColor.set('#5C4E42');
+  hemi.intensity = lerp(0.62, 1.15, ceu.noite);
+  lua.intensity = ceu.noite * 0.5; lua.position.set(alvo.x + 40, 80, alvo.z + 30); lua.target.position.set(alvo.x, 0, alvo.z); lua.target.updateMatrixWorld();
+  cena.environmentIntensity = lerp(0.62, 0.3, ceu.noite);
   const u = pos.uni;
   u.uSol.value.copy(sd); u.uCorSol.value.copy(ceu.corSol).multiplyScalar(0.9);
-  u.uNevoa.value.copy(ceu.corHorizonte).multiplyScalar(lerp(0.55, 0.3, ceu.noite));
-  u.uExpo.value = lerp(0.92, 1.7, ceu.noite);
-  // o color grade pela hora: a tarde quente, o poente laranja com a sombra magenta, a noite azul e menos saturada
-  const poente = sstep(0.32, 0.0, sd.y) * (1 - ceu.noite), nt = ceu.noite, dia = 1 - poente - nt;
+  // a névoa da cidade: de dia, o azul-acinzentado que apaga o longe (o ar quente e a poeira); de noite, o laranja das lâmpadas de sódio no céu baixo
+  u.uNevoa.value.copy(ceu.corHorizonte).lerp(new THREE.Color(0.62, 0.66, 0.72), 0.45 * (1 - ceu.noite)).multiplyScalar(lerp(0.62, 0.16, ceu.noite));
+  u.uNevoa.value.lerp(new THREE.Color(0.16, 0.1, 0.06), ceu.noite * 0.55);
+  u.uDens.value = lerp(0.0019, 0.0013, ceu.noite) * (1 - 0.4 * sstep(0.2, 0.0, sd.y) * (1 - ceu.noite));
+  u.uExpo.value = lerp(0.98, 1.8, ceu.noite);
+  // o color grade de cinema de rua (o jeito do GTA): a luz quente e a sombra puxando pro azul, contraste firme,
+  // saturação contida (nada de pastel). No poente a luz fica dourada (não rosa); de noite, sódio laranja e sombra azul-escura.
+  const poente = sstep(0.22, 0.0, sd.y) * (1 - ceu.noite), nt = ceu.noite, dia = Math.max(0, 1 - poente - nt);
   const mixG = (a, b, c) => u.uLift.value.set(a[0] * dia + b[0] * poente + c[0] * nt, a[1] * dia + b[1] * poente + c[1] * nt, a[2] * dia + b[2] * poente + c[2] * nt);
-  mixG([0.012, 0.0, 0.02], [0.03, 0.0, 0.034], [0.012, 0.008, 0.05]);
-  const ga = [1.03, 1.0, 0.95], gp = [1.08, 0.96, 0.86], gn = [0.92, 0.94, 1.08];
+  mixG([0.0, 0.004, 0.012], [0.004, 0.004, 0.014], [0.0, 0.006, 0.022]);
+  const ga = [1.04, 1.01, 0.96], gp = [1.06, 1.0, 0.9], gn = [1.04, 0.97, 0.93];
   u.uGain.value.set(ga[0] * dia + gp[0] * poente + gn[0] * nt, ga[1] * dia + gp[1] * poente + gn[1] * nt, ga[2] * dia + gp[2] * poente + gn[2] * nt);
-  u.uSat.value = 1.08 * dia + 1.16 * poente + 0.82 * nt; u.uContr.value = 1.04 * dia + 1.07 * poente + 1.08 * nt;
-  u.uBloom.value = lerp(0.07, 0.34, nt);
+  u.uGamma.value.set(1.02, 1.02, 1.0);
+  u.uSat.value = 0.94 * dia + 1.0 * poente + 0.86 * nt; u.uContr.value = 1.12 * dia + 1.12 * poente + 1.1 * nt;
+  u.uBloom.value = lerp(0.06, 0.26, nt);
   u.uVol.value = lerp(0.007, 0.022, poente);
   PART_U.uCorSol.value.copy(ceu.corSol).multiplyScalar(0.9 * sstep(-0.04, 0.05, sd.y));
   PART_U.uAmb.value.copy(ceu.corZenite).multiplyScalar(0.5);
@@ -973,7 +981,7 @@ async function inicia() {
     Object.assign(sol.shadow.camera, { near: 10, far: 300, left: -42, right: 42, top: 42, bottom: -42 });
     sol.shadow.bias = -0.0005; sol.shadow.normalBias = 0.06; sol.shadow.radius = 2.5;
     cena.add(sol, sol.target);
-    lua = new THREE.DirectionalLight('#8FA0E0', 0); cena.add(lua, lua.target);
+    lua = new THREE.DirectionalLight('#A9B4CC', 0); cena.add(lua, lua.target);
     hemi = new THREE.HemisphereLight('#B8C8F0', '#6A4030', 0.5); cena.add(hemi);
     montaPraticas();
     mac3 = fazMacaco({ marca: true }); mac3.rotation.order = 'YXZ'; mac3.traverse(o => { if (o.isMesh) o.castShadow = true; }); cena.add(mac3);

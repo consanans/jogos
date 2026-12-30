@@ -85,7 +85,7 @@ uniform vec3 uSol, uCorSol, uNevoa, uLift, uGamma, uGain; uniform float uSat, uC
 varying vec2 vUv;
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
 vec3 srgb(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
-float coc(float d){ return clamp((d - uFoco * 2.2) / (uFoco * 6.0), 0.0, 1.0); }
+float coc(float d){ return clamp((d - max(uFoco * 5.0, 55.0)) / 160.0, 0.0, 1.0) * 0.6; }
 void main(){
   float z = texture2D(tProf, vUv).x;
   vec4 wp = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0); wp.xyz /= wp.w;
@@ -96,6 +96,7 @@ void main(){
   float L = length(vel);
   if (L > 0.045) vel *= 0.045 / L;
   vec4 c0 = texture2D(tCor, vUv);
+  { vec2 dq = (vUv - 0.5) * dot(vUv - 0.5, vUv - 0.5) * 0.005; c0.r = texture2D(tCor, vUv + dq).r; c0.b = texture2D(tCor, vUv - dq).b; }
   vec3 acc = c0.rgb; float w = 1.0;
   if (c0.a > 0.5 && L * max(uRes.x, uRes.y) > 0.75){
     float j = h12(gl_FragCoord.xy + uTempo * 7.0);
@@ -136,7 +137,7 @@ void main(){
     vec3 ext = exp(-dist * uDens * vec3(0.62, 0.8, 1.1));
     float mu = dot(v, uSol), g = 0.72;
     float mie = (1.0 - g * g) / (12.566 * pow(1.0 + g * g - 2.0 * g * mu, 1.5));
-    col = col * ext + (uNevoa + uCorSol * mie * 0.9) * (1.0 - ext);
+    col = col * ext + (uNevoa + uCorSol * min(mie, 1.2) * 0.35) * (1.0 - ext);
   }
   // o ar iluminado pelo sol, só onde ele passa (o facho)
   if (uTemVol > 0.5){
@@ -170,9 +171,9 @@ class Pos {
     this.uni = {
       tCor: { value: null }, tProf: { value: null }, tAO: { value: null }, tVol: { value: null }, tBloom: { value: null },
       uInvVP: { value: new THREE.Matrix4() }, uPrevVP: { value: new THREE.Matrix4() }, uRes: { value: V2() }, uPxAO: { value: V2() },
-      uBlur: { value: 1 }, uExpo: { value: 1 }, uTempo: { value: 0 }, uDens: { value: 0.0011 }, uVinheta: { value: 0.9 },
+      uBlur: { value: 1 }, uExpo: { value: 1 }, uTempo: { value: 0 }, uDens: { value: 0.0016 }, uVinheta: { value: 0.55 },
       uTemAO: { value: 0 }, uTemVol: { value: 0 }, uVol: { value: 0.012 }, uVolMax: { value: 60 }, uBloom: { value: 0.12 },
-      uDof: { value: 0 }, uFoco: { value: 9 }, uDofR: { value: 0.0065 },
+      uDof: { value: 0 }, uFoco: { value: 9 }, uDofR: { value: 0.0042 },
       uCam: { value: new THREE.Vector3() }, uSol: { value: new THREE.Vector3() }, uCorSol: { value: C() }, uNevoa: { value: C() },
       uLift: { value: new THREE.Vector3(0, 0, 0) }, uGamma: { value: new THREE.Vector3(1, 1, 1) }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1 }, uContr: { value: 1 },
     };

@@ -352,7 +352,7 @@ function montaCidade(cena, T) {
   for (let k = -NB; k <= NB; k++) for (let i = -NB; i < NB; i++) {
     if (!RUA_H[k + ',' + i]) continue;
     const z = k * GR, x0 = i * GR - ASF, x1 = (i + 1) * GR + ASF, t = trecho(i * GR + GR / 2, z);
-    if (calcadao(k, i)) t.pave.chao(i * GR, z - Q0, (i + 1) * GR, z + Q0, CAL + 0.012, BRANCO, 2.2);
+    if (calcadao(k, i)) t.pave.chao(i * GR, z - Q0, (i + 1) * GR, z + Q0, CAL + 0.012, BRANCO, 1.5);
     else t.asfalto.chao(x0, z - ASF, x1, z + ASF, 0.006, BRANCO, 6);
   }
   // a quadra (calçada em volta + o miolo), elevada como a calçada; os parques têm o chão deles
@@ -371,10 +371,27 @@ function montaCidade(cena, T) {
     const h = RUA_H[j + ',' + (i - 1)] && !calcadao(j, i - 1), v = RUA_V[i + ',' + j];
     for (let s = -3; s <= 3; s++) { if (h) faixa.chao(x - ASF - 3, z + s * 1.2 - 0.4, x - ASF, z + s * 1.2 + 0.4, 0.03, BRANCO, 8); if (v) faixa.chao(x + s * 1.2 - 0.4, z + ASF, x + s * 1.2 + 0.4, z + ASF + 3, 0.03, BRANCO, 8); }
   }
-  cena.add(quantiza(new THREE.Mesh(faixa.geo(), new THREE.MeshStandardMaterial({ color: '#E9E4DC', roughness: 0.7 }))));
+  // a pintura da rua: a faixa amarela tracejada no meio (mão dupla) e a linha de retenção branca antes de cada cruzamento
+  const amarela = new Monta(), PASSO = 6, TRACO = 3;
+  for (let k = -NB; k <= NB; k++) for (let j = -NB; j < NB; j++) {
+    if (!RUA_V[k + ',' + j]) continue;
+    const x = k * GR, a = j * GR + ASF, b = (j + 1) * GR - ASF;
+    for (let z = a + 6; z + TRACO <= b - 6; z += PASSO) amarela.chao(x - 0.08, z, x + 0.08, z + TRACO, 0.014, BRANCO, 4);
+    faixa.chao(x - ASF + 0.35, b - 4.4, x - 0.25, b - 3.95, 0.014, BRANCO, 4); faixa.chao(x + 0.25, a + 3.95, x + ASF - 0.35, a + 4.4, 0.014, BRANCO, 4);
+  }
+  for (let k = -NB; k <= NB; k++) for (let i = -NB; i < NB; i++) {
+    if (!RUA_H[k + ',' + i] || calcadao(k, i)) continue;
+    const z = k * GR, a = i * GR + ASF, b = (i + 1) * GR - ASF;
+    for (let x = a + 6; x + TRACO <= b - 6; x += PASSO) amarela.chao(x, z - 0.08, x + TRACO, z + 0.08, 0.014, BRANCO, 4);
+    faixa.chao(b - 4.4, z + 0.25, b - 3.95, z + ASF - 0.35, 0.014, BRANCO, 4); faixa.chao(a + 3.95, z - ASF + 0.35, a + 4.4, z - 0.25, 0.014, BRANCO, 4);
+  }
+  const tinta = cor => comSujeira(new THREE.MeshStandardMaterial({ color: cor, roughness: 0.62, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'chao');
+  cena.add(quantiza(new THREE.Mesh(faixa.geo(), tinta('#E2DDD4'))));
+  cena.add(quantiza(new THREE.Mesh(amarela.geo(), tinta('#D9A62E'))));
 
   // --- os prédios e as casas, quadra por quadra ---
-  const PASTEL = ['#F3E9DC', '#E9D2C0', '#D9B8A8', '#F0D9A6', '#C9B6D9', '#E8C4C4', '#BFC6D6', '#E0D4C8', '#D6A98C', '#F5E6C8'].map(C3);
+  // as cores de prédio de cidade de verdade: concreto, bege, areia, tijolo aparente, pastilha cinza (sem lilás nem rosa de maquete)
+  const PASTEL = ['#D6D1C8', '#CFC3B2', '#B5AEA5', '#E4DDD0', '#A7A29B', '#C7B198', '#B49B84', '#9DA3AA', '#D9CDB8', '#AE8B73'].map(C3);
   const predio = (t, x0, z0, x1, z1, h, cor, alto) => {
     // o estilo das janelas: a torre da Gleba é residencial de veneziana; no Centro sorteia entre escritório, residencial e anos 70
     // um sorteio só do sorteador da cidade (como antes), e o resto com um sorteador do próprio prédio: a cidade não muda
@@ -626,7 +643,7 @@ function montaCidade(cena, T) {
   // --- a Catedral: a nave de duas águas e a torre alta com a cruz, na praça ---
   {
     const cx = -36, cz = -184;
-    extra.pave.chao(-64, -208, -8, -152, CAL + 0.012, BRANCO, 2.2);
+    extra.pave.chao(-64, -208, -8, -152, CAL + 0.012, BRANCO, 1.5);
     extra.calcada.caixa(-64, 0, -208, -8, CAL, -152, C3('#E8E0D6'), 2, { semTopo: true });
     const B = C3('#F4F0EA');
     extra.branco.caixa(cx - 10, CAL, cz - 22, cx + 10, 14, cz + 14, B, 3);
@@ -713,6 +730,8 @@ function montaCidade(cena, T) {
   const poças = POSTES.map(([x, z]) => [x, z, 7, 0.9]).concat((L.estadio.refletores || []).map(f => [f.x * 0.55, f.z * 0.55 + L.estadio.campo.cz * 0.45, 46, 0.55]));
   assaLuz(ARVS, poças);
   [M_.chao, M_.asfalto, M_.calcada, M_.pave, M_.terra, M_.pista].forEach(comLuzAssada);
+  [M_.asfalto, M_.calcada, M_.pave].forEach(m => comSujeira(m, 'chao'));
+  [M_.predio, M_.trim, M_.concreto].forEach(m => m && comSujeira(m, 'parede'));
   const ME = { predio: M_.predio, branco: M_.branco, concreto: M_.concreto, madeira: M_.madeira, pista: M_.pista, terra: M_.terra, pave: M_.pave, calcada: M_.calcada, asfalto: M_.asfalto, telha: M_.telha };
   for (const k in extra) malhaDe(extra[k], ME[k], !['terra', 'pave', 'calcada', 'asfalto', 'pista'].includes(k));
   // a borda do mapa: um muro de mato alto (ninguém sai de Londrina por aqui)

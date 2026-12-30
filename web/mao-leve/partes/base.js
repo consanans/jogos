@@ -191,13 +191,14 @@ const RECEITAS = {
   },
   // pelo do macaco: fio fino em pé, com ponta mais clara
   pelo: () => {
-    const f = fbmT(51, 64, 2), g = fbmT(52, 4, 3);
-    return [256, (u, v) => {
-      const fio = f(u, v * 0.12);
-      const n = g(u, v);
-      const k = 0.55 + fio * 0.6 + n * 0.15;
-      return [k, k * 0.96, k * 0.92, fio, 0.62 + (1 - fio) * 0.25, 0];
-    }, 3.0];
+    // pelo de verdade: fio fino e curto em camadas (o de baixo mais escuro, a ponta mais clara), sem listra de madeira
+    const f = fbmT(51, 64, 2), f2 = fbmT(53, 128, 2), g = fbmT(52, 4, 3);
+    return [512, (u, v) => {
+      const fio = f(u, v * 0.4) * 0.6 + f2(u, v * 0.5) * 0.4;
+      const n = g(u, v), ponta = sstep(0.55, 0.85, fio);
+      const k = 0.8 + (fio - 0.5) * 0.3 + (n - 0.5) * 0.18 + ponta * 0.1;
+      return [k * 1.02, k * 0.97, k * 0.92, fio * 0.8 + n * 0.2, 0.7 + (1 - fio) * 0.2, 0];
+    }, 1.6];
   },
   // tecido das roupas: trama
   tecido: () => {
@@ -330,7 +331,7 @@ const RECEITAS = {
     return [512, (u, v) => {
       const n = f(u, v), [d1, , id] = c(u, v), brita = sstep(0.32, 0.1, d1) * (0.4 + ((id * 9301) % 1) * 0.6);
       const mancha = sstep(0.58, 0.78, t(u, v)), trinca = sstep(0.018, 0.0, Math.abs(tr(u, v) - 0.5));
-      const k = 0.15 + n * 0.06 + brita * 0.14 - mancha * 0.05 - trinca * 0.06;
+      const k = 0.24 + n * 0.06 + brita * 0.12 - mancha * 0.05 - trinca * 0.07;   // asfalto gasto é cinza-chumbo, não preto
       return [k * 1.06, k * 1.0, k * 0.97, n * 0.25 + brita * 0.22 - trinca * 0.4, 0.9 - mancha * 0.3, 0];
     }, 1.6];
   },
@@ -338,9 +339,9 @@ const RECEITAS = {
   calcada: () => {
     const f = fbmT(131, 4, 4), c = celulas(16, 132);
     return [256, (u, v) => {
-      const fx = (u * 4) % 1, fy = (v * 4) % 1, junta = Math.min(fx, 1 - fx, fy, 1 - fy) < 0.03;
-      const n = f(u, v), [d1] = c(u, v);
-      const k = junta ? 0.42 : 0.72 + n * 0.12 - sstep(0.1, 0.0, d1) * 0.08;
+      const fx = (u * 4) % 1, fy = (v * 4) % 1, junta = Math.min(fx, 1 - fx, fy, 1 - fy) < 0.014;
+      const n = f(u, v), [d1] = c(u, v), pl = ((Math.floor(u * 4) * 7 + Math.floor(v * 4) * 13) % 5) / 5;
+      const k = junta ? 0.5 : 0.62 + pl * 0.08 + n * 0.12 - sstep(0.1, 0.0, d1) * 0.08;
       return [k * 1.02, k * 0.97, k * 0.92, junta ? 0 : 0.6 + n * 0.2, 0.9, 0];
     }, 1.6];
   },
@@ -353,7 +354,7 @@ const RECEITAS = {
       const barra = Math.abs(y - 0.5) < 0.09 && (x < 0.12 || x > 0.88);
       const preto = elo || barra;
       const pedra = f(u * 3, v * 3), junta = pedra < 0.32;
-      const k = preto ? 0.1 + pedra * 0.06 : 0.84 + pedra * 0.1;
+      const k = preto ? 0.2 + pedra * 0.08 : 0.66 + pedra * 0.12;
       return [junta ? k * 0.7 : k, junta ? k * 0.68 : k * 0.98, junta ? k * 0.66 : k * 0.95, junta ? 0 : 0.5 + pedra * 0.3, 0.7, 0];
     }, 2.6];
   },
@@ -414,6 +415,34 @@ class Pool {
 const POOLS = {};
 
 // ---- mexer no shader do three sem perder o que outro já mexeu ----
+// ---- a sujeira de cidade: o tempo, a chuva e o pé das pessoas ----
+// Textura que se repete é o que mais denuncia jogo. Por cima dela vai um ruído grande no mundo (não na textura):
+// no chão, a mancha de óleo, o encardido e o desbotado em placas de dezenas de metros; na parede, o respingo
+// escuro do pé (a chuva que bate e volta), o escorrido vertical que desce das janelas e o encardido de cima.
+const RUIDO_SJ = /* glsl */`float hsj(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float rsj(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hsj(i), hsj(i + vec2(1.0, 0.0)), f.x), mix(hsj(i + vec2(0.0, 1.0)), hsj(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fsj(vec2 p){ return rsj(p) * 0.55 + rsj(p * 2.07 + 13.1) * 0.3 + rsj(p * 4.3 + 7.7) * 0.15; }`;
+function comSujeira(mat, tipo) {
+  return encadeia(mat, sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoS;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvMundoS = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoS;\n' + RUIDO_SJ)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (tipo === 'chao' ? `
+      { float m1 = fsj(vMundoS.xz * 0.045), m2 = fsj(vMundoS.xz * 0.21 + 31.0), m3 = rsj(vMundoS.xz * 1.3);
+        float enc = smoothstep(0.35, 0.8, m1) * 0.22 + smoothstep(0.55, 0.85, m2) * 0.16;   // o encardido em manchas grandes
+        float oleo = smoothstep(0.72, 0.9, fsj(vMundoS.xz * 0.33 + 77.0)) * 0.18;            // a mancha escura e lisinha
+        diffuseColor.rgb *= (1.0 - enc - oleo) * (0.94 + m3 * 0.1);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))), smoothstep(0.3, 0.7, m1) * 0.25);
+        roughnessFactor = clamp(roughnessFactor - oleo * 2.2, 0.08, 1.0); }` : `
+      { float h = vMundoS.y, al = vMundoS.x + vMundoS.z;
+        float pe = (1.0 - smoothstep(0.0, 1.4 + rsj(vec2(al * 0.4, 3.0)) * 0.9, h)) * 0.32;          // o respingo do pé
+        float esc = smoothstep(0.55, 0.95, fsj(vec2(al * 1.1, h * 0.045))) * smoothstep(0.0, 6.0, h) * 0.2; // o escorrido
+        float cima = smoothstep(0.6, 0.9, fsj(vec2(al * 0.06, h * 0.02) + 9.0)) * 0.12;
+        diffuseColor.rgb *= 1.0 - pe - esc - cima;
+        roughnessFactor = clamp(roughnessFactor + pe * 0.3, 0.0, 1.0); }`));
+  }, 'sujeira-' + tipo);
+}
 function encadeia(mat, fn, chave) {
   const a = mat.onBeforeCompile, k0 = mat.userData.chaveShader || '';
   mat.onBeforeCompile = (sh, r) => { if (a && a !== THREE.Material.prototype.onBeforeCompile) a.call(mat, sh, r); fn(sh); };

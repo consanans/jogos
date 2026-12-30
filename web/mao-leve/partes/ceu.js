@@ -35,8 +35,18 @@ const SKY_VERT = /* glsl */`
 varying vec3 vDir;
 void main(){ vDir = normalize((modelMatrix * vec4(position, 0.0)).xyz); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`;
 const SKY_FRAG_ENV = GLSL_CEU + /* glsl */`
-varying vec3 vDir;
-void main(){ gl_FragColor = vec4(ceuBase(normalize(vDir), 0.0), 1.0); }`;
+varying vec3 vDir; uniform vec3 uCorSol;
+// a luz que chega numa rua de cidade não é só o céu azul: metade vem quicando das fachadas e do chão ensolarados.
+// O ambiente leva o céu meio desbotado (a névoa da cidade) em cima e, embaixo do horizonte, o chão e as paredes
+// claros pegando sol; assim a sombra fica levemente fria, não azul-piscina.
+void main(){
+  vec3 d = normalize(vDir), c = ceuBase(vec3(d.x, max(d.y, 0.02), d.z), 0.0);
+  float lu = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(lu), c, 0.55);
+  vec3 chao = vec3(0.62, 0.55, 0.47) * dot(ceuBase(vec3(0.0, 1.0, 0.0), 0.0), vec3(0.33)) * 1.6 + uCorSol * 0.06 * max(uSol.y, 0.0);
+  c = mix(c, chao, smoothstep(0.05, -0.25, d.y));
+  gl_FragColor = vec4(c, 1.0);
+}`;
 
 // passo do céu de verdade: tela cheia, reconstrói a direção de cada pixel e marcha as nuvens
 const CEU_VERT = /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
@@ -127,7 +137,7 @@ function ceuJS(dir, sol, P) {
 class Ceu {
   constructor(renderer) {
     this.r = renderer;
-    this.P = { ray: 1.7, turb: 3.4, mie: 0.005, g: 0.8 };   // ar limpo de dezembro depois da chuva: céu mais azul, poente mais laranja
+    this.P = { ray: 1.15, turb: 4.6, mie: 0.0062, g: 0.8 };   // o ar de cidade de verdade: o azul mais claro, o horizonte esbranquiçado de poeira e calor
     this.sol = new THREE.Vector3(-0.6, 0.4, -0.7).normalize();
     this.uni = {
       uSol: { value: this.sol }, uRay: { value: this.P.ray }, uTurb: { value: this.P.turb }, uMie: { value: this.P.mie }, uG: { value: this.P.g },
@@ -155,8 +165,11 @@ class Ceu {
   }
   // elevação e rumo do sol pela hora do jogo (0 = 16h, 1 = 18h): o sol se põe pela esquerda, atrás da mata
   poeHora(f) {
-    const elev = lerp(24, -7, f) * Math.PI / 180;
-    const az = lerp(-0.95, -1.15, f);
+    // f vai de 0 (16h) a 1,5 (19h). O sol de Londrina no verão: às 16h ainda alto (uns 42 graus), deitando devagar,
+    // some lá pelas 18h15 e o céu escurece até umas 18h40 (a noite é a reta final do dia, com os postes acesos)
+    const hr = 16 + f * 2;
+    const elev = (hr < 18.25 ? lerp(42, 0, Math.pow((hr - 16) / 2.25, 1.1)) : lerp(0, -14, clamp((hr - 18.25) / 0.6, 0, 1.4))) * Math.PI / 180;
+    const az = lerp(-0.95, -1.15, f / 1.5);
     this.sol.set(Math.sin(az) * Math.cos(elev), Math.sin(elev), -Math.cos(az) * Math.cos(elev) * 0.9).normalize();
     this.elev = elev;
     const P = this.P, s = [this.sol.x, this.sol.y, this.sol.z];
