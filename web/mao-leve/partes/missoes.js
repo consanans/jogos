@@ -366,7 +366,15 @@ function passoGuardas(dt) {
     let ax = dx / (dh || 1), az = dz / (dh || 1);
     if (g.desvio > 0) { g.desvio -= dt; const s = g.lado; [ax, az] = [ax * 0.3 - az * s, az * 0.3 + ax * s]; const L2 = Math.hypot(ax, az); ax /= L2; az /= L2; }
     if (dh > 1.6) anda(g, ax, az, 5.5 + Math.min(S.alerta, 4) * 0.25, dt);
-    if (g.tTrava <= 0) { if (g.p.distanceTo(g.ult) < 1.2 && dh > 4) { g.desvio = 1.6; g.lado = Math.random() < 0.5 ? 1 : -1; } g.ult.copy(g.p); g.tTrava = 0.9; }
+    // travou de novo: insiste mais tempo pro mesmo lado (prédio comprido), depois tenta o outro; não deu, some e outra chega por outra rua
+    if (g.tTrava <= 0) {
+      if (g.p.distanceTo(g.ult) < 1.2 && dh > 4) {
+        g.travas = (g.travas || 0) + 1; g.desvio = 1.6 + g.travas * 1.1;
+        if (g.travas === 1) g.lado = Math.random() < 0.5 ? 1 : -1; else if (g.travas % 2) g.lado = -g.lado;
+        if (g.travas > 5 && dh > 14) { POOLS.guarda.solta(g.g); guardas.splice(i, 1); S.guardaCd = 0; continue; }
+      } else if (g.desvio <= 0) g.travas = Math.max(0, (g.travas || 0) - 1);
+      g.ult.copy(g.p); g.tTrava = 0.9;
+    }
     const alto = pc.y - g.p.y;
     if (dh < 10.5 && alto < 3.8 && g.cd <= 0 && P.inv <= 0 && P.preso <= 0) { g.mira = 0.42; Som.apito(); }
     if (dh < 28 && alto < 6) S.alerta = Math.max(S.alerta, 1.1);
@@ -1227,6 +1235,8 @@ window.__mao = {
   alerta: v => { S.alerta = v; },
   fim: () => acaba(),
   ficha: () => $('#f-ficha').src,
+  // quanto do céu na tela é nuvem fechada e quanto é aberto, a sombra de longe e a das nuvens (pros testes)
+  ceu: () => { const w = ceu.rt.width, h = ceu.rt.height, a = new Uint16Array(w * h * 4); renderer.readRenderTargetPixels(ceu.rt, 0, 0, w, h, a); let f = 0, l = 0; for (let i = 3; i < a.length; i += 4) { if (a[i] < 0x34CD) f++; else if (a[i] > 0x3B33) l++; } const n = w * h; return { nuvem: f / n, aberto: l / n, sol: ceu.sol.toArray(), longe: NUVS.uni.uLongeT.value, manchas: NUVS.uni.uNuvS.value.w, solNaTela: pos.uni.uSolUv.value.toArray() }; },
   qualidade: () => ({ pr, prI, mediaDt, rt: pos.rt && [pos.rt.width, pos.rt.height, pos.rt.samples], ceu: [ceu.rt.width, ceu.rt.height] }),
   fixa: i => { prI = i; aplicaTamanho(); ultAjuste = 1e12; },
   lugar: () => lugarEm(S.p.p.x, S.p.p.z),

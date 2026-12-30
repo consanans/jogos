@@ -526,8 +526,12 @@ function horaF() { return S.demo ? 0.35 : S.t / DIA * 1.5; }
 function luzes(f) {
   ceu.poeHora(f);
   const sd = ceu.sol, alvo = S.demo ? camera.position : S.p.p;
-  sol.position.set(alvo.x + sd.x * 140, Math.max(sd.y, 0.05) * 140, alvo.z + sd.z * 140);
-  sol.target.position.set(alvo.x, 0, alvo.z); sol.target.updateMatrixWorld();
+  // o quadrado da sombra vai mais pra frente de onde a câmera olha (é onde a rua aparece) e anda de texel em texel:
+  // a beira da sombra não treme quando o macaco anda
+  const sc = sol.shadow.camera, meio = sc.right, fr = S.demo ? 0 : meio * 0.5, yw = S.demo ? 0 : S.p.yaw;
+  const tx = meio * 2 / sol.shadow.mapSize.x * 8, sx = Math.round((alvo.x - Math.sin(yw) * fr) / tx) * tx, sz = Math.round((alvo.z - Math.cos(yw) * fr) / tx) * tx;
+  sol.position.set(sx + sd.x * 190, Math.max(sd.y, 0.05) * 190, sz + sd.z * 190);
+  sol.target.position.set(sx, 0, sz); sol.target.updateMatrixWorld();
   // o sol baixo esquenta a luz, mas sem tingir tudo de laranja (o olho e a câmera compensam)
   sol.color.copy(ceu.corSol).lerp(new THREE.Color(1, 0.93, 0.84), 0.35);
   sol.intensity = 3.9 * sstep(-0.04, 0.05, sd.y);
@@ -540,9 +544,12 @@ function luzes(f) {
   const u = pos.uni;
   u.uSol.value.copy(sd); u.uCorSol.value.copy(ceu.corSol).multiplyScalar(0.9);
   // a névoa da cidade: de dia, o azul-acinzentado que apaga o longe (o ar quente e a poeira); de noite, o laranja das lâmpadas de sódio no céu baixo
-  u.uNevoa.value.copy(ceu.corHorizonte).lerp(new THREE.Color(0.62, 0.66, 0.72), 0.45 * (1 - ceu.noite)).multiplyScalar(lerp(0.62, 0.16, ceu.noite));
+  u.uNevoa.value.copy(ceu.corHorizonte).lerp(new THREE.Color(0.62, 0.66, 0.72), 0.45 * (1 - ceu.noite)).multiplyScalar(lerp(0.44, 0.16, ceu.noite));
   u.uNevoa.value.lerp(new THREE.Color(0.16, 0.1, 0.06), ceu.noite * 0.55);
-  u.uDens.value = lerp(0.0019, 0.0013, ceu.noite) * (1 - 0.4 * sstep(0.2, 0.0, sd.y) * (1 - ceu.noite));
+  // no poente a névoa pega a cor do sol; de dia puxa um pouco pro azul
+  { const po = sstep(0.24, 0.0, sd.y) * (1 - ceu.noite); u.uNevoa.value.lerp(new THREE.Color(0.52, 0.34, 0.27), po * 0.6); u.uNevoa.value.r *= 1 - 0.1 * (1 - po) * (1 - ceu.noite); }
+  u.uDens.value = lerp(0.0008, 0.0012, ceu.noite) * (1 - 0.4 * sstep(0.2, 0.0, sd.y) * (1 - ceu.noite));
+  ceu.uni.uNevoa.value.copy(u.uNevoa.value);
   u.uExpo.value = lerp(0.98, 1.8, ceu.noite);
   // o color grade de cinema de rua (o jeito do GTA): a luz quente e a sombra puxando pro azul, contraste firme,
   // saturação contida (nada de pastel). No poente a luz fica dourada (não rosa); de noite, sódio laranja e sombra azul-escura.
@@ -560,6 +567,36 @@ function luzes(f) {
   PART_U.uSol.value.copy(sd); PART_U.uNoite.value = ceu.noite;
   cid.passo(S.tempoReal, ceu.noite);
   passoPraticas(S.tempoReal, ceu.noite);
+}
+
+// ---------- a sombra do sol na cidade inteira ----------
+// O mapa de sombra do three é fino e só cobre a volta do macaco. Este é grosso, cobre uns 260 m pra cada lado e só é
+// refeito quando o macaco andou 40 m ou o sol andou um pouco: prédio, casa e árvore de longe também fazem sombra.
+const LONGE = { rt: null, cam: null, mat: null, x: 1e9, z: 1e9, sol: new THREE.Vector3(), meia: 260 };
+const BIAS_M = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
+function montaLonge() {
+  LONGE.cam = new THREE.OrthographicCamera(-LONGE.meia, LONGE.meia, LONGE.meia, -LONGE.meia, 10, 1300); LONGE.cam.layers.set(3);
+  LONGE.mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+  LONGE.mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = packDepthToRGBA( fragCoordZ );', `vec4 pz = fract(fragCoordZ * vec4(1.0, 256.0, 65536.0, 16777216.0)); pz -= pz.yzww * vec4(vec3(1.0 / 256.0), 0.0); gl_FragColor = pz * 256.0 / 255.0;`); };
+  const fora = new Set(); for (const l of cid.lods) { l.perto.forEach(o => fora.add(o)); l.det.forEach(o => fora.add(o)); l.longe.forEach(o => o.layers.enable(3)); }
+  cena.traverse(o => { if (o.isMesh && o.castShadow && !fora.has(o)) o.layers.enable(3); });
+}
+function sombraLonge() {
+  const N = NUVS.uni, q = AJ.qual, tam = nivelFx() === 0 ? 0 : q === 'bonita' || !celular ? 2048 : 1024, sd = ceu.sol;
+  N.uLongeT.value = sd.y > 0.03 ? tam : 0; N.uPertoM.value.copy(sol.shadow.matrix);
+  if (!N.uLongeT.value) return;
+  const a = S.demo ? camera.position : S.p.p;
+  if (LONGE.rt && LONGE.rt.width === tam && Math.hypot(a.x - LONGE.x, a.z - LONGE.z) < 40 && LONGE.sol.distanceTo(sd) < 0.012) return;
+  if (!LONGE.rt || LONGE.rt.width !== tam) { if (LONGE.rt) LONGE.rt.dispose(); LONGE.rt = new THREE.WebGLRenderTarget(tam, tam, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); N.tLonge.value = LONGE.rt.texture; }
+  LONGE.x = a.x; LONGE.z = a.z; LONGE.sol.copy(sd);
+  const c = LONGE.cam; c.position.set(a.x + sd.x * 650, Math.max(sd.y, 0.05) * 650, a.z + sd.z * 650); c.lookAt(a.x, 0, a.z); c.updateMatrixWorld(true);
+  N.uLongeM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).premultiply(BIAS_M);
+  const vis = []; for (const l of cid.lods) for (const o of l.longe) { vis.push(o, o.visible); o.visible = true; }
+  const bg = cena.background, au = renderer.shadowMap.autoUpdate;
+  cena.background = null; cena.overrideMaterial = LONGE.mat; renderer.shadowMap.autoUpdate = false;
+  renderer.setRenderTarget(LONGE.rt); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(cena, c); renderer.setRenderTarget(null);
+  cena.background = bg; cena.overrideMaterial = null; renderer.shadowMap.autoUpdate = au;
+  for (let i = 0; i < vis.length; i += 2) vis[i].visible = vis[i + 1];
 }
 
 // ---------- as luzes práticas: as lâmpadas da cidade acendem de verdade à noite ----------
@@ -642,9 +679,12 @@ function aplicaQualidade() {
   if (q === 'leve') prI = Math.min(tp, 1);
   else if (q === 'media') prI = Math.min(tp, 4);
   else if (q === 'bonita') prI = tp;
-  const sm = q === 'leve' ? 1024 : q === 'bonita' ? 2048 : celular ? 1024 : 2048;
+  const sm = q === 'leve' ? 1024 : q === 'bonita' ? 2048 : celular ? 1536 : 2048;
+  const am = q === 'leve' ? 42 : celular && q !== 'bonita' ? 52 : 64, sc = sol.shadow.camera;
+  if (sc.right !== am) { sc.left = sc.bottom = -am; sc.right = sc.top = am; sc.updateProjectionMatrix(); }
   if (sol.shadow.mapSize.x !== sm) { sol.shadow.mapSize.set(sm, sm); if (sol.shadow.map) { sol.shadow.map.dispose(); sol.shadow.map = null; } }
-  ceu.frac = q === 'leve' ? 0.28 : q === 'bonita' ? 0.45 : 0.36;
+  ceu.frac = q === 'leve' ? 0.3 : q === 'bonita' ? 0.6 : celular ? 0.38 : 0.5;
+  ceu.uni.uPassos.value = q === 'leve' ? 14 : q === 'bonita' ? 40 : celular ? 18 : 28;
   aplicaTamanho();
 }
 function aplicaTamanho() {
@@ -705,8 +745,9 @@ function render(dt) {
   PART_U.uTempo.value = t;
   PART_U.uPx.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   ceu.ambiente(cena, false);
+  sombraLonge();
   ceu.desenha(camera, t);
-  cena.background = ceu.rt.texture;
+  cena.background = ceu.rt.texture; pos.uni.tCeu.value = ceu.rt.texture;
   // o sol da translucidez, na direção da câmera (o shader trabalha nesse espaço)
   SSS.uni.uSssDir.value.copy(ceu.sol).transformDirection(camera.matrixWorldInverse);
   SSS.uni.uSssLuz.value.copy(ceu.corSol).multiplyScalar(sol.intensity * 0.5);
@@ -977,10 +1018,11 @@ async function inicia() {
     camera = new THREE.PerspectiveCamera(70, VW() / VH(), 0.06, 1700);
     cena.add(camera);
     cid = montaCidade(cena, T);
+    montaLonge();
     carregando('Acordando o bando…', 0.8); await new Promise(r => setTimeout(r, 0));
     sol = new THREE.DirectionalLight('#FFFFFF', 3); sol.castShadow = true;
     sol.shadow.mapSize.set(celular ? 1024 : 2048, celular ? 1024 : 2048);
-    Object.assign(sol.shadow.camera, { near: 10, far: 300, left: -42, right: 42, top: 42, bottom: -42 });
+    Object.assign(sol.shadow.camera, { near: 10, far: 420, left: -42, right: 42, top: 42, bottom: -42 });
     sol.shadow.bias = -0.0005; sol.shadow.normalBias = 0.06; sol.shadow.radius = 2.5;
     cena.add(sol, sol.target);
     lua = new THREE.DirectionalLight('#A9B4CC', 0); cena.add(lua, lua.target);

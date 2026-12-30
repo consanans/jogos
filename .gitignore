@@ -10,3 +10,4 @@ node_modules/
 .DS_Store
 # as fotos que os testes do Mão Leve tiram
 web/mao-leve/*.png
+web/mao-leve/blender/mh-cache/

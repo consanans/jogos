@@ -32,19 +32,25 @@ def tronco(tipo):
              (0, 1.1, 0.005, 0.118 if f else 0.135, 0.085, 0.092),       # a cintura
              (0, 1.25, 0.0, 0.142 if f else 0.162, 0.115, 0.104),        # as costelas
              (0, 1.355, -0.005, om, 0.07, 0.098),                        # o peito em cima
-             (om, 1.39, -0.005, 0.05, 0.048, 0.052), (-om, 1.39, -0.005, 0.05, 0.048, 0.052),   # os ombros
+             (om + 0.008, 1.378, -0.005, 0.054, 0.05, 0.054), (-om - 0.008, 1.378, -0.005, 0.054, 0.05, 0.054), (om * 0.6, 1.425, -0.01, 0.06, 0.03, 0.055), (-om * 0.6, 1.425, -0.01, 0.06, 0.03, 0.055),   # os ombros
              (0, 1.43, -0.02, 0.085, 0.045, 0.062),                      # o trapézio
              (0, 1.485, 0.0, 0.046, 0.055, 0.046),                       # o pescoço
              (0.072, 0.95, -0.045, 0.085 if f else 0.075, 0.085, 0.072), (-0.072, 0.95, -0.045, 0.085 if f else 0.075, 0.085, 0.072),   # o bumbum
              (0.1, 0.915, 0.0, 0.08 if f else 0.073, 0.06, 0.075), (-0.1, 0.915, 0.0, 0.08 if f else 0.073, 0.06, 0.075)]              # a junta da coxa
     if f: bolas += [(0.055, 1.27, 0.075, 0.056, 0.052, 0.05), (-0.055, 1.27, 0.075, 0.056, 0.052, 0.05)]
+    else: bolas += [(0.06, 1.31, 0.055, 0.06, 0.045, 0.04), (-0.06, 1.31, 0.055, 0.06, 0.045, 0.04)]          # o peitoral
     if b: bolas += [(0, 1.1, 0.06, 0.158, 0.13, 0.135), (0, 1.0, 0.04, 0.14, 0.07, 0.11)]
-    return malha_de('tronco_' + tipo, bolas, 800, res=0.012, liso=3)
+    bolas += [(0.065, 1.33, -0.07, 0.05, 0.06, 0.03), (-0.065, 1.33, -0.07, 0.05, 0.06, 0.03)]               # as omoplatas
+    # o acabamento da roupa: a gola em volta do pescoço, a barra da camisa caindo por cima da calça e o cinto
+    bolas += [(0, 1.458, 0.004, 0.06, 0.011, 0.058), (0, 1.0, 0.012 if b else 0.004, 0.158 if b else (0.17 if f else 0.153), 0.012, 0.15 if b else 0.112),
+              (0, 0.977, 0.004, 0.152 if not f else 0.168, 0.01, 0.108)]
+    return malha_de('tronco_' + tipo, bolas, 1100, res=0.009, liso=2)
 
 def pesos_tronco(x, y, z):
-    calca = 1 - ss(0.965, 1.0, y)
-    camisa = ss(0.965, 1.0, y) * (1 - ss(1.44, 1.465, y + max(0, -z) * 0.4))   # a gola desce na frente
-    return camisa, calca, 0.0, 0.0
+    camisa = ss(0.986, 0.992, y) * (1 - ss(1.462, 1.47, y + max(0, -z) * 0.3))   # a gola desce um pouco na frente
+    cinto = (1 - ss(0.0055, 0.0085, abs(y - 0.977))) * (1 - camisa)               # o cinto, no couro do sapato
+    calca = max(0.0, 1 - camisa - cinto - ss(1.0, 1.1, y))
+    return camisa, calca, 0.0, cinto
 
 # ---------------- a cabeça ----------------
 # O rosto: olho de verdade (o branco faz parte da pele, pintado pelo peso; a íris escura é a peça "olho", na frente),
@@ -88,6 +94,13 @@ def cabeca(cab, fem):
     return o
 
 def pesos_cabeca(cab, fem):
+    if cab == 'careca':
+        base = pesos_cabeca('curto', False)
+        def wc(x, y, z):
+            a, b_, c, d = base(x, y, z)
+            coroa = (1 - ss(0.035, 0.055, y)) * (1 - ss(-0.06, -0.04, -y - 0.0)) if True else 0
+            return a, b_, c * (1 - ss(0.03, 0.05, y)) * (1 - ss(0.02, 0.05, z)), d
+        return wc
     longo = cab == 'longo'
     baixo = -0.13 if longo else -0.04                              # até onde o cabelo desce atrás
     ox, oy, oz = OLHO
@@ -113,20 +126,67 @@ def pesos_cabeca(cab, fem):
         return 0.0, labio * (1.0 if fem else 0.75), min(1.0, max(cabelo, sobr * 0.95, cilio)), 0.0
     return w
 
+# ---------------- o cabelo de verdade ----------------
+# Por cima da cabeça (que já tem o cabelo pintado), mechas de metaball assentadas no couro: o raio sai do meio da
+# cabeça, acha a pele e a mecha senta um pouco pra fora. Assim o cabelo tem volume e uma superfície irregular de fio.
+from mathutils.bvhtree import BVHTree
+import random
+def cabelo(estilo):
+    fem = estilo in ('longo', 'preso')
+    base = cabeca('longo' if estilo == 'longo' else 'curto', fem)
+    t = BVHTree.FromObject(base, bpy.context.evaluated_depsgraph_get())
+    regiao = pesos_cabeca('longo' if estilo == 'longo' else 'curto', fem)
+    meio = Vector((0, 0.02, -0.012)); rnd = random.Random(estilo)
+    bolas = []; N = {'curto': 520, 'crespo': 700, 'longo': 620, 'preso': 520, 'careca': 380}[estilo]
+    for i in range(N):
+        # pontos espalhados por igual numa esfera (Fibonacci), um pouco embaralhados
+        yy = 1 - 2 * (i + 0.5) / N; r = math.sqrt(1 - yy * yy); a = i * 2.39996 + rnd.uniform(-0.15, 0.15)
+        d = Vector((math.cos(a) * r, yy, math.sin(a) * r))
+        hit = t.ray_cast(Vector(B(*(meio + d * 0.02))), Vector(B(d.x, d.y, d.z)))
+        if hit[0] is None: continue
+        hx, hy, hz = -hit[0].x, hit[0].z, hit[0].y
+        if regiao(hx, hy, hz)[2] < 0.9 or regiao(hx, hy - 0.012, hz)[2] < 0.5: continue   # longe da beira: nada cai no rosto
+        if estilo == 'careca' and hy > 0.03: continue                    # careca: só a coroa dos lados e da nuca
+        n = Vector((hx, hy, hz)) - meio; n.normalize()
+        if estilo == 'crespo':   off, rr = 0.012 + 0.012 * max(0.0, n.y), 0.022 + rnd.uniform(0, 0.008)
+        elif estilo == 'longo':  off, rr = 0.005, 0.016 + rnd.uniform(0, 0.004)
+        elif estilo == 'preso':  off, rr = 0.0015, 0.011 + rnd.uniform(0, 0.003)
+        elif estilo == 'careca': off, rr = 0.001, 0.008 + rnd.uniform(0, 0.002)
+        else:                    off, rr = 0.0015 + 0.003 * max(0.0, n.y), 0.0105 + rnd.uniform(0, 0.003)
+        c = Vector((hx, hy, hz)) + n * off
+        # a mecha é um elipsoide deitado no couro, comprido pra trás (o sentido em que o cabelo cai)
+        bolas.append((c.x, c.y, c.z, rr, rr * 0.75, rr * 1.15))
+    if estilo == 'longo':
+        # a franja na testa e as mechas que caem dos lados e atrás até o ombro
+        for k in range(7):
+            u = (k - 3) / 3.0
+            bolas.append((u * 0.05, 0.066 - abs(u) * 0.01, 0.082 - abs(u) * 0.012, 0.014, 0.016, 0.011))
+        for k in range(18):
+            ang = math.pi * (0.15 + 0.7 * k / 17); x, z = math.cos(ang) * 0.082, -math.sin(ang) * 0.075 - 0.01
+            for j in range(4): bolas.append((x * (1 + j * 0.02), -0.02 - j * 0.035, z - 0.004 * j, 0.016, 0.026, 0.014))
+    bpy.data.objects.remove(base)
+    o = malha_de('cabelo_' + estilo, bolas, {'curto': 1500, 'crespo': 1700, 'longo': 2200, 'preso': 1300, 'careca': 800}[estilo], res=0.004, liso=2)
+    return o
+
 # ---------------- braço e perna ----------------
-def osso(nome, L, r0, r1, musculo=0.0, fim=0.0):
+def osso(nome, L, r0, r1, musculo=0.0, fim=0.0, punho=None):
     n = 7; bolas = []
+    if punho:   # a barra da manga: um anel um pouco mais largo onde o tecido acaba
+        rp = r0 + (r1 - r0) * punho / L + 0.006; bolas.append((0, -punho, 0.002, rp, 0.009, rp))
     for i in range(n + 1):
         t = i / n; r = r0 + (r1 - r0) * t + musculo * math.sin(min(1.0, t * 1.5) * math.pi) * 0.5
         bolas.append((0, -L * t, (musculo * 0.4) * math.sin(t * math.pi), r, r * 1.05, r * (1.08 if fim else 1)))
     return malha_de(nome, bolas, 200, res=0.008, liso=3)
 
 def mao():
-    bolas = [(0, -0.04, 0.0, 0.034, 0.045, 0.016),                  # a palma
-             (0, -0.1, 0.004, 0.03, 0.03, 0.012),                   # os dedos juntos, um pouco curvos
-             (0, -0.125, 0.014, 0.024, 0.014, 0.01),
-             (0.03, -0.03, 0.016, 0.01, 0.022, 0.011), (0.036, -0.058, 0.026, 0.008, 0.016, 0.009)]   # o polegar
-    return malha_de('mao', bolas, 110, res=0.005, liso=2)
+    # a palma e os quatro dedos, cada um com três falanges levemente dobradas, e o polegar pra frente
+    bolas = [(0, -0.042, 0.0, 0.033, 0.044, 0.015), (0, -0.018, 0.0, 0.028, 0.02, 0.016)]
+    for i, (dx, L) in enumerate(((-0.0215, 0.062), (-0.0072, 0.072), (0.0072, 0.069), (0.0215, 0.058))):
+        for j in range(3):
+            t = (j + 0.5) / 3; r = 0.0074 - j * 0.0009
+            bolas.append((dx * (1 - 0.15 * t), -0.083 - L * t * 0.8, 0.004 + 0.014 * t * t, r, L * 0.15, r))
+    bolas += [(0.028, -0.03, 0.014, 0.011, 0.02, 0.011), (0.036, -0.05, 0.026, 0.0085, 0.014, 0.0085), (0.039, -0.066, 0.034, 0.0075, 0.011, 0.0075)]   # o polegar
+    return malha_de('mao', bolas, 360, res=0.0035, liso=1)
 
 def pe():
     # o sapato: origem no tornozelo, sola um pouco abaixo do chão, bico pra frente
@@ -134,20 +194,18 @@ def pe():
              (0, -0.045, -0.01, 0.046, 0.03, 0.05),                # o calcanhar
              (0, -0.05, 0.07, 0.047, 0.026, 0.075),                # o meio do pé
              (0, -0.055, 0.13, 0.04, 0.02, 0.04),                  # o bico
-             (0, -0.072, 0.06, 0.05, 0.008, 0.12)]                 # a sola
-    return malha_de('pe', bolas, 130, res=0.006, liso=2)
+             (0, -0.072, 0.06, 0.05, 0.008, 0.12),                 # a sola
+             (0, -0.03, 0.06, 0.03, 0.006, 0.05)]                  # o peito do pé (o cadarço)
+    return malha_de('pe', bolas, 260, res=0.005, liso=2)
 
 PECAS = {
     'tronco_m': (lambda: tronco('m'), pesos_tronco),
     'tronco_f': (lambda: tronco('f'), pesos_tronco),
     'tronco_b': (lambda: tronco('b'), pesos_tronco),
-    'cabeca_curto': (lambda: cabeca('curto', False), pesos_cabeca('curto', False)),
-    'cabeca_curto_f': (lambda: cabeca('curto', True), pesos_cabeca('curto', True)),
-    'cabeca_longo': (lambda: cabeca('longo', True), pesos_cabeca('longo', True)),
-    'braco': (lambda: osso('braco', 0.3, 0.04, 0.035, musculo=0.008), lambda x, y, z: (1 - ss(0.15, 0.19, -y), 0, 0, 0)),
+    'braco': (lambda: osso('braco', 0.3, 0.036, 0.034, musculo=0.009, punho=0.17), lambda x, y, z: (1 - ss(0.176, 0.182, -y), 0, 0, 0)),
     'antebraco': (lambda: osso('antebraco', 0.28, 0.04, 0.03, musculo=0.009), lambda x, y, z: (0, 0, 0, 0)),
     'mao': (mao, lambda x, y, z: (0, 0, 0, 0)),
-    'coxa': (lambda: osso('coxa', 0.46, 0.077, 0.052, musculo=0.016), lambda x, y, z: (0, 1, 0, 0)),
+    'coxa': (lambda: osso('coxa', 0.46, 0.082, 0.053, musculo=0.018), lambda x, y, z: (0, 1, 0, 0)),
     'canela': (lambda: osso('canela', 0.44, 0.052, 0.036, musculo=0.014, fim=1), lambda x, y, z: (0, 1, 0, 0)),
     'pe': (pe, lambda x, y, z: (0, 1 - ss(-0.03, -0.015, -y), 0, ss(-0.03, -0.015, -y))),
 }
@@ -206,11 +264,11 @@ if FOTOS:
             cor(o, PECAS[nome][1], C, nome.startswith('cabeca'))
             o.location = B(dx + x, y, z); o.rotation_euler = (rx, 0, 0)
             if esp: o.scale = (-1, 1, 1)
-        poe('tronco_' + t, 0, 0, 0); poe('cabeca_' + cab, 0, 1.58, 0)
+        poe('tronco_' + t, 0, 0, 0)   # a cabeça e o cabelo agora saem do rosto.py (o rosto de verdade, da malha do MakeHuman)
         ox = 0.18 if t == 'f' else 0.2
         for s in (-1, 1):
             e = s < 0
-            poe('braco', s * ox, 1.42, 0, e); poe('antebraco', s * ox, 1.12, 0, e); poe('mao', s * ox, 0.84, 0, e)
+            poe('braco', s * ox, 1.39, 0, e); poe('antebraco', s * ox, 1.09, 0, e); poe('mao', s * ox, 0.81, 0, e)
             poe('coxa', s * 0.1, 0.92, 0, e); poe('canela', s * 0.1, 0.46, 0, e); poe('pe', s * 0.1, 0.02, 0, e)
     for o in objs.values(): o.hide_render = True
     m = bpy.data.materials['corpo']; m.use_nodes = True; bsdf = m.node_tree.nodes.get('Principled BSDF')

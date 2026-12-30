@@ -23,7 +23,7 @@ const conf = (c, t) => { (c ? ok : ruim).push(t); console.log((c ? 'ok' : 'FALHO
     // andar com o direcional de verdade (dedo na tela)
     const cdp = await p.context().newCDPSession(p);
     // o navegador junta os movimentos do dedo e entrega no próximo quadro: espera um quadro depois de cada toque
-    const toca = async (tipo, pts) => { await cdp.send('Input.dispatchTouchEvent', { type: tipo, touchPoints: pts.map((q, i) => ({ x: q[0], y: q[1], id: q[2] ?? i })) }); await p.waitForTimeout(220); };
+    const toca = async (tipo, pts) => { await cdp.send('Input.dispatchTouchEvent', { type: tipo, touchPoints: pts.map((q, i) => ({ x: q[0], y: q[1], id: q[2] ?? i })) }); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))))); };
     const cx = r.st.left + r.st.width / 2, cy = r.st.top + r.st.height / 2;
     await M(() => { const m = window.__mao; m.poe(36, 0.3, 90, 0, -0.6); m.passo(0.4); });
     const p0 = await M(() => window.__mao.S.p.p.clone());

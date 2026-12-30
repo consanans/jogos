@@ -13,7 +13,21 @@ function matsGente(T) {
   const RUGAS = BUMP.rugas(), FIOS = BUMP.fios();
   const pele = cor => { const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color('#FFD6C0'), sheenRoughness: 0.6, bumpMap: RUGAS, bumpScale: 0.9 }); return comSSS(m, '#FF6A4A', 0.55); };
   MAT = {
-    gente: (() => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, normalMap: T.tecido.normalMap }); m.normalScale.set(0.25, 0.25); return m; })(),
+    // o povo num material só, mas cada região com o seu jeito: a trama do tecido só na roupa, a pele mais lisa e com
+    // a luz que atravessa (fica quente na sombra), o cabelo e o branco do olho com brilho (o atributo tipoMat diz quanto)
+    branco: new THREE.MeshPhysicalMaterial({ color: '#E8E2D8', roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05 }),
+    gente: (() => {
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, normalMap: T.tecido.normalMap }); m.normalScale.set(0.35, 0.35);
+      m.onBeforeCompile = sh => {
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 tipoMat;\nvarying vec2 vTipo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTipo = tipoMat;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTipo;')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.52, vTipo.x); roughnessFactor = mix(roughnessFactor, 0.36, vTipo.y);')
+          .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, clamp(vTipo.x + vTipo.y, 0.0, 1.0)));')
+          .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.16, 0.05, 0.02) * vTipo.x;');
+      };
+      m.customProgramCacheKey = () => 'gente1';
+      return m;
+    })(),
     pelo: pelo('#6E4428', '#D9A070'), peloEsc: pelo('#2C1A12', '#8A6048'), peloClaro: pelo('#E8C79A', '#FFF0D8'), peloGris: pelo('#9C8A80', '#F0E6E0'),
     cara: pele('#E3B58C'), mao: pele('#3A2418'),
     olho: new THREE.MeshPhysicalMaterial({ color: '#120A08', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05 }),
@@ -51,10 +65,11 @@ function pecaDe(DADOS, nome, esc, cache) {
 }
 const pecaMacaco = nome => pecaDe(MACACO_DADOS, nome, 0.5, PECAS_MAC);
 // uma malha do Blender com as cores desta pessoa ou macaco (a geometria é a mesma pra todo mundo; a cor é dela)
-function malhaPeca(d, cor, mat, matOlho) {
+function malhaPeca(d, cor, mat, matOlho, extra) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', d.corpo.position); g.setAttribute('normal', d.corpo.normal); g.setIndex(d.corpo.index);
   g.setAttribute('color', new THREE.BufferAttribute(cor(d.corpo.w), 3)); g.boundingSphere = d.corpo.esfera;
+  if (extra) for (const k in extra) g.setAttribute(k, extra[k](d.corpo.w));
   const m = malha(g, mat);
   if (d.olho) { const go = new THREE.BufferGeometry(); go.setAttribute('position', d.olho.position); go.setAttribute('normal', d.olho.normal); go.setIndex(d.olho.index); go.boundingSphere = d.olho.esfera; m.add(malha(go, matOlho, false)); }
   return m;
@@ -289,33 +304,117 @@ function corGente(w, C) {
   }
   return out;
 }
+const TIPO_MAT = {};
+function tipoMat(nome, w) {
+  if (TIPO_MAT[nome]) return TIPO_MAT[nome];
+  const n = w.length / 4, out = new Float32Array(n * 2), cab = nome.startsWith('cabeca');
+  for (let i = 0; i < n; i++) {
+    const a = w[i * 4] / 255, b = w[i * 4 + 1] / 255, c = w[i * 4 + 2] / 255, d = w[i * 4 + 3] / 255;
+    // na cabeça o 1º peso é o branco do olho (brilha) e o 2º o lábio (pele); no corpo são camisa e calça (tecido)
+    out[i * 2] = cab ? Math.max(0, 1 - a - c - d) : Math.max(0, 1 - a - b - c - d);
+    out[i * 2 + 1] = cab ? c * 0.8 + a : d * 0.6;   // o sapato e o cinto, de couro, brilham um pouco
+  }
+  return (TIPO_MAT[nome] = new THREE.BufferAttribute(out, 2));
+}
+// ---------- o rosto de verdade (blender/rosto.py, da malha base do MakeHuman, CC0) ----------
+// A cabeça vem com as deformações de gênero, idade e origem e as de cada traço (nariz, boca, queixo, bochecha, olho,
+// testa, sobrancelha, formato). Cada pessoa mistura do jeito dela: a mistura é sempre a mesma pro mesmo nome.
+let RB = null;
+function rostoBase() {
+  if (RB) return RB;
+  const D = ROSTO_DADOS, bin = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+  const p16 = new Int16Array(bin(D.p)), P = new Float32Array(p16.length); for (let i = 0; i < P.length; i++) P[i] = p16[i] / 32767 * 0.25;
+  const alvos = {};
+  for (const k in D.alvos) { const a = D.alvos[k]; const d8 = new Int8Array(bin(a.d)); const d = new Float32Array(d8.length); for (let i = 0; i < d.length; i++) d[i] = d8[i] / 127 * a.e; alvos[k] = { i: new Uint16Array(bin(a.i)), d }; }
+  const w = {}; for (const k in D) if (k.startsWith('w_')) w[k.slice(2)] = new Uint8Array(bin(D[k]));
+  const cabelo = {}, cc = {}; for (const k in D.cabelo) cabelo[k] = pecaDe(D.cabelo, k, 2, cc);
+  RB = { P, I: new Uint16Array(bin(D.i)), nv: D.nv, alvos, w, cabelo, olho: D.olho, marcos: D.marcos };
+  return RB;
+}
+const CORTE_CABELO = { nene: 'careca', bene: 'careca', lari: 'preso', kaue: 'crespo', juninho: 'curto', cida: 'preso', valdir: 'curto', turista: 'curto',
+  jairo: 'careca', brenda: 'preso', gabi: 'longo', biel: 'crespo', tonhao: 'curto', juca: 'curto' };
+const VELHO = { nene: 1, bene: 1 };
+// os traços que variam de um pro outro (o par aumenta/diminui vira um número só)
+const TRACOS = [['nose-scale-horiz-incr', 'nose-scale-horiz-decr'], ['nose-scale-vert-incr'], ['nose-scale-depth-incr'], ['nose-hump-incr'], ['nose-point-width-incr'],
+  ['nose-nostrils-width-incr'], ['nose-trans-up'], ['mouth-scale-horiz-incr', 'mouth-scale-horiz-decr'], ['mouth-lowerlip-volume-incr'], ['mouth-upperlip-volume-incr'],
+  ['mouth-lowerlip-height-incr'], ['mouth-upperlip-height-incr'], ['chin-prominent-incr', 'chin-prominent-decr'], ['chin-width-incr', 'chin-width-decr'], ['chin-height-incr'],
+  ['l-cheek-bones-incr', null, 'r-cheek-bones-incr'], ['l-eye-scale-incr', 'l-eye-scale-decr', 'r-eye-scale-incr', 'r-eye-scale-decr'], ['head-fat-incr', 'head-fat-decr'],
+  ['head-oval'], ['head-round'], ['head-square'], ['forehead-trans-forward'], ['forehead-scale-vert-incr'], ['eyebrows-trans-up'], ['eyebrows-trans-forward']];
+function fazRosto(tp, T, C, fem) {
+  const R = rostoBase(), P = Float32Array.from(R.P), rnd = (() => { let a = hashS(tp) >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; })();
+  const soma = (nome, k) => { const a = R.alvos[nome]; if (!a || !k) return; for (let j = 0; j < a.i.length; j++) { const i = a.i[j] * 3; P[i] += a.d[j * 3] * k; P[i + 1] += a.d[j * 3 + 1] * k; P[i + 2] += a.d[j * 3 + 2] * k; } };
+  // a origem pela cor da pele (mais escura, mais africana), o gênero e a idade; tira a referência (homem caucasiano jovem)
+  const L = C.pele.r * 0.3 + C.pele.g * 0.59 + C.pele.b * 0.11, afr = Math.min(1, Math.max(0, (0.42 - L) / 0.32));
+  const g = fem ? 'female' : 'male', idade = T.crianca ? 'child' : VELHO[tp] ? 'old' : 'young';
+  const em = (e, w) => { const n = `${e}-${idade === 'child' ? 'male' : g}-${idade}`; soma(R.alvos[n] ? n : `${e}-${g}-young`, w); };
+  em('african', afr); em('caucasian', 1 - afr); soma('caucasian-male-young', -1);
+  for (const tr of TRACOS) {
+    const v = (rnd() * 2 - 1) * 0.75;
+    if (tr.length === 4) { soma(v > 0 ? tr[0] : tr[1], Math.abs(v)); soma(v > 0 ? tr[2] : tr[3], Math.abs(v)); }
+    else if (tr.length === 3) { if (v > 0) { soma(tr[0], v); soma(tr[2], v); } }
+    else if (tr.length === 2) soma(v > 0 ? tr[0] : tr[1], Math.abs(v));
+    else if (v > 0) soma(tr[0], v);
+  }
+  // os olhos voltam pro lugar (a mistura mexe na altura do corpo inteiro), e o olho de cada lado sai do meio dele
+  const media = ids => { const m = [0, 0, 0]; for (const i of ids) { m[0] += P[i * 3]; m[1] += P[i * 3 + 1]; m[2] += P[i * 3 + 2]; } return m.map(c => c / ids.length); };
+  const ol = media(R.olho.l), or = media(R.olho.r), mo = R.marcos.olho, d = [-(ol[0] + or[0]) / 2, mo[1] - (ol[1] + or[1]) / 2, mo[2] - (ol[2] + or[2]) / 2];
+  for (let i = 0; i < P.length; i += 3) { P[i] += d[0]; P[i + 1] += d[1]; P[i + 2] += d[2]; }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setIndex(new THREE.BufferAttribute(R.I, 1)); geo.computeVertexNormals();
+  const corte = CORTE_CABELO[tp] || (fem ? 'longo' : 'curto'), w = R.w[corte], n = P.length / 3, cor = new Float32Array(n * 3), tm = new Float32Array(n * 2);
+  const labio = C.pele.clone().lerp(new THREE.Color('#A8343A'), 0.42);
+  for (let i = 0; i < n; i++) {
+    const b = i < R.nv ? w[i * 2] / 255 : 0, c = i < R.nv ? w[i * 2 + 1] / 255 : 0, p = Math.max(0, 1 - b - c);
+    cor[i * 3] = C.pele.r * p + labio.r * b + C.cab.r * c; cor[i * 3 + 1] = C.pele.g * p + labio.g * b + C.cab.g * c; cor[i * 3 + 2] = C.pele.b * p + labio.b * b + C.cab.b * c;
+    tm[i * 2] = p + b; tm[i * 2 + 1] = c * 0.6;
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(cor, 3)); geo.setAttribute('tipoMat', new THREE.BufferAttribute(tm, 2));
+  const grupo = new THREE.Group(); grupo.add(malha(geo, MAT.gente));
+  // os olhos: o branco e a íris escura, um pouco pra frente
+  const r = R.olho.raio;
+  for (const c of [[ol[0] + d[0], ol[1] + d[1], ol[2] + d[2]], [or[0] + d[0], or[1] + d[1], or[2] + d[2]]]) {
+    const br = new THREE.Mesh(GEO_OLHO.branco, MAT.branco); br.position.set(c[0], c[1], c[2]); br.scale.setScalar(r * 0.97); grupo.add(br);
+    const ir = new THREE.Mesh(GEO_OLHO.iris, MAT.olho); ir.position.set(c[0], c[1], c[2] + r * 0.6); ir.scale.setScalar(r * 0.5); grupo.add(ir);
+  }
+  // o cabelo de verdade, um pouco maior ou menor conforme a cabeça dessa pessoa (o cabelo nasceu na cabeça de referência)
+  const hc = R.cabelo[corte];
+  if (hc) {
+    let lx = 0; for (let i = 0; i < R.nv; i++) { const y = P[i * 3 + 1]; if (y > 0.03 && y < 0.07) lx = Math.max(lx, Math.abs(P[i * 3])); }
+    const esc = lx > 0 ? lx / (fem && (corte === 'longo' || corte === 'preso') ? R.marcos.larguraF : R.marcos.largura) : 1;
+    const hm = malhaPeca(hc, ww => { const o = new Float32Array(ww.length / 4 * 3); for (let i = 0; i < o.length; i += 3) { o[i] = C.cab.r; o[i + 1] = C.cab.g; o[i + 2] = C.cab.b; } return o; }, MAT.gente, MAT.olho,
+      { tipoMat: ww => { const o = new Float32Array(ww.length / 2); for (let i = 1; i < o.length; i += 2) o[i] = 0.8; return new THREE.BufferAttribute(o, 2); } });
+    const cz = mo[2] - 0.085; hm.scale.setScalar(esc); hm.position.set(0, (mo[1] + 0.01) * (1 - esc), cz * (1 - esc)); grupo.add(hm);
+  }
+  return grupo;
+}
+let GEO_OLHO = null;
 function fazPessoa(tp) {
-  const T = TIPOS[tp], k = T.alt / 1.7, g = new THREE.Group(), fem = !!MULHER[tp], kh = k * (T.crianca ? 1.22 : 1);
+  const T = TIPOS[tp], k = T.alt / 1.7, g = new THREE.Group(), fem = !!MULHER[tp], kh = k * (T.crianca ? 1.35 : 1);
+  if (!GEO_OLHO) GEO_OLHO = { branco: new THREE.SphereGeometry(1, 16, 12), iris: new THREE.SphereGeometry(1, 12, 8) };
   const C = { pele: new THREE.Color(T.pele), camisa: new THREE.Color(T.camisa), calca: new THREE.Color(T.calca), cab: new THREE.Color(T.cab), sapato: new THREE.Color(T.sapato || '#2A2226') };
   // na cabeça, os dois primeiros pesos são o branco do olho e o lábio (o lábio é a pele puxada pro vermelho)
   const CR = { ...C, camisa: new THREE.Color('#EDE6DC'), calca: C.pele.clone().lerp(new THREE.Color('#B23A36'), 0.5) };
-  const peca = (nome, esc, esq) => { const m = malhaPeca(pecaDe(GENTE_DADOS, nome, 2, PECAS_GENTE), w => corGente(w, nome.startsWith('cabeca') ? CR : C), MAT.gente, MAT.olho); m.scale.set(esq ? -esc : esc, esc, esc); return m; };
+  const peca = (nome, esc, esq) => { const m = malhaPeca(pecaDe(GENTE_DADOS, nome, 2, PECAS_GENTE), w => corGente(w, nome.startsWith('cabeca') ? CR : C), MAT.gente, MAT.olho, { tipoMat: w => tipoMat(nome, w) }); m.scale.set(esq ? -esc : esc, esc, esc); return m; };
   const cab = MAT.cabelo(T.cab);
   const tronco = peca(T.barriga ? 'tronco_b' : fem ? 'tronco_f' : 'tronco_m', k); g.add(tronco);
   const pernas = [-1, 1].map(s => {
     const p = new THREE.Group(); p.position.set(s * 0.1 * k, 0.92 * k, 0); p.add(peca('coxa', k, s < 0));
     const c = new THREE.Group(); c.position.y = -0.46 * k; c.add(peca('canela', k, s < 0)); p.add(c);
-    const pe = peca('pe', k, s < 0); pe.position.y = -0.44 * k; c.add(pe); g.add(p); return { p, c };
+    const pe = peca('pe', k, s < 0); pe.position.y = -0.44 * k; c.add(pe); g.add(p); return { p, c, pe };
   });
   const cabeca = new THREE.Group(); cabeca.position.y = 1.58 * k; g.add(cabeca);
-  cabeca.add(peca(CAB_LONGO[tp] ? 'cabeca_longo' : fem ? 'cabeca_curto_f' : 'cabeca_curto', kh));
-  if (T.coque) { const c = malha(bola(0.05 * kh, 10, 8), cab); c.position.set(0, 0.09 * kh, -0.08 * kh); cabeca.add(c); }
-  if (T.rabo) { const c = malha(capsula(0.032 * kh, 0.14 * kh), cab); c.position.set(0, -0.02 * kh, -0.11 * kh); c.rotation.x = 0.45; cabeca.add(c); }
-  if (T.chapeu) { const ch = new THREE.Group(); const pm = MAT.tecido('#D8B068'); ch.add(malha(new THREE.CylinderGeometry(0.085 * kh, 0.095 * kh, 0.09 * kh, 16), pm)); const aba = malha(new THREE.CylinderGeometry(0.19 * kh, 0.19 * kh, 0.012, 20), pm); aba.position.y = -0.04 * kh; ch.add(aba); ch.position.y = 0.1 * kh; cabeca.add(ch); }
-  const boca = malha(new THREE.TorusGeometry(0.012 * kh, 0.0022 * kh, 5, 12, Math.PI), MAT.mao, false); boca.position.set(0, -0.046 * kh, 0.094 * kh); boca.rotation.z = Math.PI; cabeca.add(boca);
+  const rosto = fazRosto(tp, T, C, fem); rosto.scale.setScalar(kh); cabeca.add(rosto);
+  if (T.coque) { const c = malha(bola(0.05 * kh, 10, 8), cab); c.position.set(0, 0.09 * kh, -0.075 * kh); cabeca.add(c); }
+  if (T.rabo) { const c = malha(capsula(0.03 * kh, 0.15 * kh), cab); c.position.set(0, 0.0, -0.105 * kh); c.rotation.x = 0.45; cabeca.add(c); }
+  if (T.chapeu) { const ch = new THREE.Group(); const pm = MAT.tecido('#D8B068'); ch.add(malha(new THREE.CylinderGeometry(0.085 * kh, 0.095 * kh, 0.09 * kh, 16), pm)); const aba = malha(new THREE.CylinderGeometry(0.19 * kh, 0.19 * kh, 0.012, 20), pm); aba.position.y = -0.04 * kh; ch.add(aba); ch.position.set(0, 0.115 * kh, 0.01 * kh); cabeca.add(ch); }
+  const boca = new THREE.Object3D(); cabeca.add(boca);   // a boca agora é do rosto (o que mexia nela segue funcionando)
   const ox = (fem ? 0.18 : 0.2) * k;
   const bracos = [-1, 1].map(s => {
-    const a = new THREE.Group(); a.position.set(s * ox, 1.41 * k, 0); a.add(peca('braco', k, s < 0));
+    const a = new THREE.Group(); a.position.set(s * ox, 1.39 * k, 0); a.add(peca('braco', k, s < 0));
     const b = new THREE.Group(); b.position.y = -0.3 * k; b.add(peca('antebraco', k, s < 0)); a.add(b);
     const m = new THREE.Group(); m.position.y = -0.28 * k; m.add(peca('mao', k, s < 0)); b.add(m); g.add(a); return { a, b, m };
   });
   const it = T.item ? fazItem(T.item) : null;
-  g.userData = { T, k, kh, pernas, bracos, cabeca, boca, item: it, tronco };
+  g.userData = { T, k, kh, pernas, bracos, cabeca, boca, item: it, tronco, sem: Math.random() * TAU };
   if (it) poeItem(g, it);
   return g;
 }
@@ -323,8 +422,8 @@ function fazPessoa(tp) {
 function poeItem(g, it) {
   const U = g.userData, onde = U.T.onde, k = U.k;
   if (onde === 'mao' || onde === 'alto' || onde === 'peito') { U.bracos[1].m.add(it); it.position.set(0, -0.04, 0.05); if (onde === 'alto') it.position.set(0, 0.5, 0.05); }
-  else if (onde === 'cabeca') { U.cabeca.add(it); it.position.set(0, 0.075 * U.kh, 0.0); it.rotation.y = 0; }
-  else if (onde === 'rosto') { U.cabeca.add(it); it.position.set(0, 0.013 * U.kh, 0.1 * U.kh); }
+  else if (onde === 'cabeca') { U.cabeca.add(it); it.position.set(0, 0.1 * U.kh, 0.01 * U.kh); it.rotation.y = 0; }
+  else if (onde === 'rosto') { U.cabeca.add(it); it.position.set(0, 0.013 * U.kh, 0.128 * U.kh); }
   U.item = it;
 }
 function posePessoa(g, s, t) {
@@ -335,7 +434,12 @@ function posePessoa(g, s, t) {
   const ang = andando ? Math.sin(fase) * (U.T.corre || s.estado === 'foge' ? 0.75 : 0.45) : 0;
   U.pernas[0].p.rotation.x = ang; U.pernas[1].p.rotation.x = -ang;
   U.pernas[0].c.rotation.x = andando ? Math.max(0, -Math.sin(fase)) * 0.8 : 0; U.pernas[1].c.rotation.x = andando ? Math.max(0, Math.sin(fase)) * 0.8 : 0;
-  U.bracos[0].a.rotation.x = -ang * 0.8;
+  if (U.pernas[0].pe) { U.pernas[0].pe.rotation.x = andando ? Math.max(0, Math.cos(fase)) * 0.35 - 0.1 : 0; U.pernas[1].pe.rotation.x = andando ? Math.max(0, -Math.cos(fase)) * 0.35 - 0.1 : 0; }
+  U.bracos[0].a.rotation.set(-ang * 0.8, 0, andando ? -0.05 : -0.03);
+  U.bracos[0].b.rotation.set(andando ? -0.25 - Math.max(0, Math.sin(fase)) * 0.4 : -0.12, 0, 0);
+  const respira = 1 + Math.sin(t * 1.9 + U.sem) * 0.008;
+  U.tronco.rotation.y = andando ? ang * 0.14 : Math.sin(t * 0.4 + U.sem) * 0.03; U.tronco.scale.y = U.k * respira;
+  U.cabeca.rotation.y = andando ? -ang * 0.1 : Math.sin(t * 0.33 + U.sem) * 0.35;
   const onde = U.T.onde;
   if (s.estado === 'senta') {
     U.pernas.forEach(p => { p.p.rotation.x = -1.5; p.c.rotation.x = 1.5; });
@@ -345,7 +449,7 @@ function posePessoa(g, s, t) {
   const bd = U.bracos[1];
   if (s.estado === 'bravo' || s.estado === 'aponta') { bd.a.rotation.set(-2.2, 0, -0.2); bd.b.rotation.set(-0.2, 0, 0); U.bracos[0].a.rotation.set(-0.5 + Math.sin(t * 18) * 0.4, 0, 0.6); }
   else if (s.estado === 'chora') { bd.a.rotation.set(-1.9, 0, 0.6); bd.b.rotation.set(-1.4, 0, 0); U.bracos[0].a.rotation.set(-1.9, 0, -0.6); U.bracos[0].b.rotation.set(-1.4, 0, 0); }
-  else if (!s.temItem) { bd.a.rotation.set(ang * 0.8, 0, 0); bd.b.rotation.set(0, 0, 0); }
+  else if (!s.temItem) { bd.a.rotation.set(ang * 0.8, 0, andando ? 0.05 : 0.03); bd.b.rotation.set(andando ? -0.25 - Math.max(0, -Math.sin(fase)) * 0.4 : -0.12, 0, 0); }
   else if (onde === 'alto') { bd.a.rotation.set(-2.7, 0, 0.15); bd.b.rotation.set(0, 0, 0); }
   else if (onde === 'peito') { bd.a.rotation.set(-0.6, 0, 0.35); bd.b.rotation.set(-1.5, 0, 0); }
   else if (onde === 'mao') { bd.a.rotation.set(-0.45, 0, 0); bd.b.rotation.set(-0.9 + Math.sin(t * 2 + fase) * 0.08, 0, 0); }
@@ -360,10 +464,10 @@ function fazGuarda() {
   TIPOS.juca = { nome: 'Seu Juca', alt: 1.76, vel: 1.1, pele: '#8C5A3C', cab: '#1B1416', camisa: '#C9A36A', calca: '#4A3A2E', item: null, peso: 0, barriga: true, falas: [] };
   const g = fazPessoa('juca'), U = g.userData, k = U.k;
   const bone = new THREE.Group(); const bm = MAT.tecido('#3D4A70');
-  bone.add(malha(new THREE.SphereGeometry(0.098 * k, 16, 8, 0, TAU, 0, Math.PI / 2), bm));
-  const aba = malha(new THREE.CylinderGeometry(0.085 * k, 0.085 * k, 0.012, 16, 1, false, -Math.PI / 2, Math.PI), bm); aba.position.set(0, 0.005, 0.07 * k); bone.add(aba);
-  bone.position.y = 0.035 * k; U.cabeca.add(bone);
-  const apito = malha(new THREE.CylinderGeometry(0.012, 0.015, 0.05, 8), MAT.metal('#E0B04A', 0.3)); apito.position.set(0.03, -0.12 * k, 0.07 * k); apito.rotation.z = Math.PI / 2; U.cabeca.add(apito);
+  bone.add(malha(new THREE.SphereGeometry(0.104 * k, 16, 8, 0, TAU, 0, Math.PI / 2), bm));
+  const aba = malha(new THREE.CylinderGeometry(0.085 * k, 0.085 * k, 0.012, 16, 1, false, -Math.PI / 2, Math.PI), bm); aba.position.set(0, 0.005, 0.085 * k); bone.add(aba);
+  bone.position.set(0, 0.05 * k, 0.015 * k); U.cabeca.add(bone);
+  const apito = malha(new THREE.CylinderGeometry(0.012, 0.015, 0.05, 8), MAT.metal('#E0B04A', 0.3)); apito.position.set(0.03, -0.12 * k, 0.09 * k); apito.rotation.z = Math.PI / 2; U.cabeca.add(apito);
   // a rede: cabo, aro e o saco de malha
   const rede = new THREE.Group();
   const cabo = malha(new THREE.CylinderGeometry(0.018, 0.02, 1.6, 8), MAT.tecido('#7A5236')); cabo.position.y = 0.8; rede.add(cabo);

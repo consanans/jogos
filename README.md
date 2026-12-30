@@ -56,6 +56,15 @@ Cada jogo web é uma página só, sem nada pra instalar.
   O povo também: `blender/gente.py` (usa as mesmas ferramentas do macaco.py) faz tronco de homem, de mulher e de
   barrigudo, cabeça de cabelo curto e comprido, braço, antebraço, mão, coxa, canela e sapato, medidos pra 1,70 m, e
   grava `partes/gente-dados.js`. Cada pessoa escala pela altura e pinta pele, camisa, calça, cabelo e sapato. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
+  O céu (`ceu.js`): o ruído das nuvens é um cubo 3D de 64³ feito na placa de vídeo ao abrir; as nuvens somam vários
+  quadros (acompanhando o giro da câmera), o mesmo céu com nuvem vira o mapa que vidro, lataria e lago refletem, e a
+  sombra das nuvens entra na luz do sol de todo material (o `onBeforeCompile` do three passa por `sombraNuvem`). A
+  sombra do sol tem dois mapas: o fino perto do macaco e o grosso da cidade (`sombraLonge` em `jogo.js`).
+  Os rostos são de verdade: `blender/rosto.py` baixa a malha base do MakeHuman (CC0, makehumancommunity.org; as
+  peças do MakeHuman são domínio público e ficam em `blender/mh-cache`, fora do git), corta a cabeça no pescoço e
+  grava `partes/rosto-dados.js` com as deformações dele (gênero, idade, origem, nariz, boca, queixo, bochecha, olho,
+  testa, sobrancelha, formato da cabeça) e o cabelo com volume (curto, crespo, comprido, preso, careca). No jogo,
+  cada pessoa mistura essas deformações pelo nome dela (sempre o mesmo rosto pra mesma pessoa).
   `teste-toque.cjs`, 48 ok, o controle do celular deitado com dedo de verdade; `teste-giro.cjs`, 33 ok, o jogo
   que gira sozinho pelo sensor quando o celular deita e a página não gira, como no app do Claude): precisa do `playwright`.
 

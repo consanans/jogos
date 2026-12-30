@@ -26,7 +26,7 @@ const conf = (c, t) => { (c ? ok : ruim).push(t); console.log((c ? 'ok' : 'FALHO
     // deitado com o alto pra esquerda: o canto do polegar direito (botões) fica embaixo da tela, o direcional em cima
     conf(r.ci.cy > r.H * 0.6 && r.st.cy < r.H * 0.45, `[${nome}] os botões ficam do lado do polegar direito`);
     const cdp = await p.context().newCDPSession(p);
-    const toca = async (tipo, pts) => { await cdp.send('Input.dispatchTouchEvent', { type: tipo, touchPoints: pts.map((q, i) => ({ x: q[0], y: q[1], id: q[2] ?? i })) }); await p.waitForTimeout(220); };
+    const toca = async (tipo, pts) => { await cdp.send('Input.dispatchTouchEvent', { type: tipo, touchPoints: pts.map((q, i) => ({ x: q[0], y: q[1], id: q[2] ?? i })) }); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))))); };
     await toca('touchStart', [[r.pu.cx, r.pu.cy, 5]]);
     const pulou = await M(() => window.__mao.inAgora().pulaSeg);
     await toca('touchEnd', []);

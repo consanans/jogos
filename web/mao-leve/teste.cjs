@@ -203,6 +203,17 @@ async function roda(tela) {
   const ficha = await M(() => window.__mao.ficha());
   conf(tela, ficha.startsWith('data:image/jpeg') && ficha.length > 80000, 'a ficha de procurado sai em JPEG');
   await foto(p, tela + '-9-fim');
+  // o céu: olhando pra cima de dia tem nuvem e tem azul, o sol cai na tela e a sombra cobre a cidade; de noite ela apaga
+  const ceuT = await M(() => {
+    const m = window.__mao, S = m.S, olha = (h, yaw, pitch) => { m.hora(h); for (let i = 0; i < 6; i++) { m.poe(-40, 95, -60, yaw, pitch); m.quadro(); } return m.ceu(); };
+    if (S.missao) m.missao(null);
+    const s = olha(0.2, 2.5, 0.5).sol, dia = [olha(0.2, 2.5, 0.5), olha(0.2, 0.9, 0.5)], sol = olha(0.2, Math.atan2(-s[0], -s[2]), 0.5), noite = olha(0.95, 1, 0.3);
+    return { dia, sol, noite };
+  });
+  conf(tela, ceuT.dia.some(d => d.nuvem > 0.03) && ceuT.dia.some(d => d.aberto > 0.1), `o céu tem nuvem e tem azul (${ceuT.dia.map(d => (d.nuvem * 100).toFixed(0) + '% e ' + (d.aberto * 100).toFixed(0) + '%').join(', ')})`);
+  conf(tela, ceuT.sol.solNaTela[2] === 1 && ceuT.sol.solNaTela[0] > 0 && ceuT.sol.solNaTela[0] < 1, 'olhando pro sol, ele tá na tela');
+  conf(tela, ceuT.sol.longe > 0 && ceuT.sol.manchas > 0.3, 'de dia, a cidade inteira tem sombra e as nuvens fazem mancha no chão');
+  conf(tela, ceuT.noite.longe === 0 && ceuT.noite.manchas === 0, 'de noite, sem sombra de sol');
   const largura = await M(() => [document.documentElement.scrollWidth, innerWidth]);
   conf(tela, largura[0] <= largura[1], 'nada passa da largura da tela');
   conf(tela, erros.length === 0, 'sem erro de JavaScript' + (erros.length ? ': ' + erros.slice(0, 3).join(' | ') : ''));

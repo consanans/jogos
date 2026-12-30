@@ -253,8 +253,8 @@ const RECEITAS = {
       const laje = fy < 0.06;
       const n = f(u, v), s2 = g(u, v);
       if (jan) {
-        const refl = 0.16 + (1 - fy) * 0.18 + (s2 - 0.5) * 0.05;
-        return [refl * 0.8, refl * 0.85, refl * 1.05, 0.1, 0.08, 0, acesa[(iy * 8 + ix) % 64].map(c => c * (0.75 + n * 0.5))];
+        const refl = 0.4 + (1 - fy) * 0.08 + (s2 - 0.5) * 0.06;
+        return [refl * 0.9, refl * 0.94, refl * 1.06, 0.1, 0.05, 0.92, acesa[(iy * 8 + ix) % 64].map(c => c * (0.75 + n * 0.5))];
       }
       const k = (moldura ? 0.62 : laje ? 0.74 : 0.86) + (n - 0.5) * 0.12;
       return [k, k, k, moldura ? 0.6 : laje ? 0.8 : 0.7 + n * 0.1, 0.82, 0, [0, 0, 0]];
@@ -276,7 +276,7 @@ const RECEITAS = {
       const faixa = Object.keys(F).find(k => v >= F[k][0] - 0.005 && v < F[k][1] + 0.005) || 'lisa';
       const [v0, v1] = F[faixa], fy = clamp((v - v0) / (v1 - v0), 0, 1);
       const parede = (k0, rug) => { const k = k0 + (n - 0.5) * 0.1 - sstep(0.62, 0.9, sz) * 0.06 * (1 - fy); return [k, k * 0.99, k * 0.98, 0.6 + n * 0.08, rug, 0, [0, 0, 0]]; };
-      const vidro = (lit, a) => { const r2 = 0.12 + (1 - fy) * 0.12 + (n - 0.5) * 0.04; return [r2 * 0.8, r2 * 0.84, r2 * 1.06, 0.2, 0.07, 0, lit.map(c => c * (a || 1) * 0.7 * (0.75 + n * 0.5))]; };
+      const vidro = (lit, a) => { const r2 = 0.4 + (1 - fy) * 0.08 + (n - 0.5) * 0.06; return [r2 * 0.9, r2 * 0.94, r2 * 1.06, 0.2, 0.05, 0.92, lit.map(c => c * (a || 1) * 0.7 * (0.75 + n * 0.5))]; };
       if (faixa === 'terreo') {
         if (fy < 0.06) return [0.32, 0.3, 0.3, 0.7, 0.8, 0, [0, 0, 0]];                       // o rodapé de granito
         if (fy > 0.95) return parede(0.8, 0.8);
