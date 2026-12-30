@@ -292,7 +292,9 @@ function corGente(w, C) {
 function fazPessoa(tp) {
   const T = TIPOS[tp], k = T.alt / 1.7, g = new THREE.Group(), fem = !!MULHER[tp], kh = k * (T.crianca ? 1.22 : 1);
   const C = { pele: new THREE.Color(T.pele), camisa: new THREE.Color(T.camisa), calca: new THREE.Color(T.calca), cab: new THREE.Color(T.cab), sapato: new THREE.Color(T.sapato || '#2A2226') };
-  const peca = (nome, esc, esq) => { const m = malhaPeca(pecaDe(GENTE_DADOS, nome, 2, PECAS_GENTE), w => corGente(w, C), MAT.gente, MAT.olho); m.scale.set(esq ? -esc : esc, esc, esc); return m; };
+  // na cabeça, os dois primeiros pesos são o branco do olho e o lábio (o lábio é a pele puxada pro vermelho)
+  const CR = { ...C, camisa: new THREE.Color('#EDE6DC'), calca: C.pele.clone().lerp(new THREE.Color('#B23A36'), 0.5) };
+  const peca = (nome, esc, esq) => { const m = malhaPeca(pecaDe(GENTE_DADOS, nome, 2, PECAS_GENTE), w => corGente(w, nome.startsWith('cabeca') ? CR : C), MAT.gente, MAT.olho); m.scale.set(esq ? -esc : esc, esc, esc); return m; };
   const cab = MAT.cabelo(T.cab);
   const tronco = peca(T.barriga ? 'tronco_b' : fem ? 'tronco_f' : 'tronco_m', k); g.add(tronco);
   const pernas = [-1, 1].map(s => {
@@ -301,11 +303,11 @@ function fazPessoa(tp) {
     const pe = peca('pe', k, s < 0); pe.position.y = -0.44 * k; c.add(pe); g.add(p); return { p, c };
   });
   const cabeca = new THREE.Group(); cabeca.position.y = 1.58 * k; g.add(cabeca);
-  cabeca.add(peca(CAB_LONGO[tp] ? 'cabeca_longo' : 'cabeca_curto', kh));
+  cabeca.add(peca(CAB_LONGO[tp] ? 'cabeca_longo' : fem ? 'cabeca_curto_f' : 'cabeca_curto', kh));
   if (T.coque) { const c = malha(bola(0.05 * kh, 10, 8), cab); c.position.set(0, 0.09 * kh, -0.08 * kh); cabeca.add(c); }
   if (T.rabo) { const c = malha(capsula(0.032 * kh, 0.14 * kh), cab); c.position.set(0, -0.02 * kh, -0.11 * kh); c.rotation.x = 0.45; cabeca.add(c); }
   if (T.chapeu) { const ch = new THREE.Group(); const pm = MAT.tecido('#D8B068'); ch.add(malha(new THREE.CylinderGeometry(0.085 * kh, 0.095 * kh, 0.09 * kh, 16), pm)); const aba = malha(new THREE.CylinderGeometry(0.19 * kh, 0.19 * kh, 0.012, 20), pm); aba.position.y = -0.04 * kh; ch.add(aba); ch.position.y = 0.1 * kh; cabeca.add(ch); }
-  const boca = malha(new THREE.TorusGeometry(0.014 * kh, 0.0035 * kh, 5, 12, Math.PI), MAT.mao, false); boca.position.set(0, -0.046 * kh, 0.091 * kh); boca.rotation.z = Math.PI; cabeca.add(boca);
+  const boca = malha(new THREE.TorusGeometry(0.012 * kh, 0.0022 * kh, 5, 12, Math.PI), MAT.mao, false); boca.position.set(0, -0.046 * kh, 0.094 * kh); boca.rotation.z = Math.PI; cabeca.add(boca);
   const ox = (fem ? 0.18 : 0.2) * k;
   const bracos = [-1, 1].map(s => {
     const a = new THREE.Group(); a.position.set(s * ox, 1.41 * k, 0); a.add(peca('braco', k, s < 0));

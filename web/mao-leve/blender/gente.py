@@ -47,40 +47,70 @@ def pesos_tronco(x, y, z):
     return camisa, calca, 0.0, 0.0
 
 # ---------------- a cabeça ----------------
-def cabeca(cab):
+# O rosto: olho de verdade (o branco faz parte da pele, pintado pelo peso; a íris escura é a peça "olho", na frente),
+# pálpebra de cima e de baixo, nariz com ponte, ponta e asas, lábio de cima e de baixo, maçã do rosto, queixo.
+# Na cabeça, os dois primeiros pesos não são camisa e calça: são o branco do olho e o lábio (o jogo sabe).
+OLHO = (0.031, 0.012, 0.078)          # o meio do olho (x pros dois lados)
+R_OLHO = 0.0118
+
+def cabeca(cab, fem):
     longo = cab == 'longo'
-    bolas = [(0, 0.022, -0.012, 0.077, 0.088, 0.095),     # o crânio
-             (0, -0.022, 0.035, 0.064, 0.07, 0.062),      # a cara
-             (0, -0.068, 0.028, 0.054, 0.035, 0.055),     # o maxilar
-             (0, -0.09, 0.063, 0.024, 0.02, 0.02),        # o queixo
-             (0.044, -0.008, 0.058, 0.03, 0.025, 0.03), (-0.044, -0.008, 0.058, 0.03, 0.025, 0.03),   # as maçãs do rosto
-             (0, 0.034, 0.074, 0.056, 0.012, 0.02),       # a testa em cima do olho
-             (0, 0.0, 0.088, 0.011, 0.025, 0.014),        # o nariz
-             (0, -0.021, 0.097, 0.014, 0.011, 0.012),     # a ponta do nariz
-             (0, -0.045, 0.083, 0.022, 0.008, 0.012),     # a boca
-             (0, -0.11, -0.012, 0.045, 0.06, 0.045),      # o pescoço
-             (0.031, 0.012, 0.086, 0.015, 0.01, 0.01, True), (-0.031, 0.012, 0.086, 0.015, 0.01, 0.01, True)]   # as órbitas
+    q = 0.92 if fem else 1.0           # a mulher tem o maxilar e o queixo mais finos
+    ox, oy, oz = OLHO
+    bolas = [(0, 0.022, -0.012, 0.076, 0.088, 0.095),                       # o crânio
+             (0, -0.02, 0.034, 0.062 * q, 0.07, 0.06),                       # a cara
+             (0, -0.066, 0.026, 0.054 * q, 0.034, 0.054),                    # o maxilar
+             (0.042 * q, -0.07, 0.02, 0.018, 0.022, 0.03), (-0.042 * q, -0.07, 0.02, 0.018, 0.022, 0.03),   # o canto do maxilar
+             (0, -0.089, 0.062, 0.022 * q, 0.018, 0.019),                    # o queixo
+             (0.045, -0.006, 0.06, 0.027, 0.02, 0.026), (-0.045, -0.006, 0.06, 0.027, 0.02, 0.026),   # as maçãs do rosto
+             (0, 0.033, 0.072, 0.052, 0.011 if fem else 0.013, 0.02),        # a arcada da sobrancelha
+             (0, 0.026, 0.083, 0.012, 0.012, 0.012),                         # o meio da testa (entre os olhos)
+             (0, 0.006, 0.089, 0.0085, 0.02, 0.011),                         # a ponte do nariz
+             (0, -0.016, 0.097, 0.0115, 0.0115, 0.0125),                     # a ponta do nariz, redonda
+             (0.012, -0.021, 0.091, 0.0075, 0.007, 0.008), (-0.012, -0.021, 0.091, 0.0075, 0.007, 0.008),   # as asas do nariz
+             (0, -0.031, 0.092, 0.006, 0.005, 0.006),                        # o sulco em cima da boca
+             (0, -0.04, 0.087, 0.021, 0.0062 if not fem else 0.0072, 0.01),  # o lábio de cima
+             (0, -0.051, 0.085, 0.019, 0.0068 if not fem else 0.0082, 0.01), # o lábio de baixo
+             (0, -0.063, 0.078, 0.02, 0.008, 0.012),                         # o vão entre a boca e o queixo
+             (0, -0.0458, 0.096, 0.017, 0.0016, 0.007, True),                # a linha da boca, um vinco entre os lábios
+             (0, -0.11, -0.012, 0.045, 0.06, 0.045),                         # o pescoço
+             (ox, oy, oz + 0.006, 0.016, 0.0115, 0.011, True), (-ox, oy, oz + 0.006, 0.016, 0.0115, 0.011, True)]   # as órbitas
+    for sx in (-1, 1):   # as pálpebras: a de cima cobre o alto do olho, a de baixo é uma dobrinha
+        bolas += [(sx * ox, oy + 0.0085, oz + 0.004, 0.0155, 0.0052, 0.0105), (sx * ox, oy - 0.0088, oz + 0.004, 0.0135, 0.0036, 0.0085)]
     # o cabelo tem volume: uma casca por cima do crânio (e caindo atrás e dos lados, no comprido)
-    bolas += [(0, 0.045, -0.02, 0.082, 0.07, 0.096)]
+    bolas += [(0, 0.045, -0.02, 0.081, 0.07, 0.096)]
     if longo: bolas += [(0, -0.05, -0.07, 0.085, 0.105, 0.05), (0.07, -0.03, -0.02, 0.028, 0.085, 0.055), (-0.07, -0.03, -0.02, 0.028, 0.085, 0.055)]
-    o = malha_de('cabeca_' + cab, bolas, 1100, res=0.006, liso=2)
-    for s in (-1, 1):
-        junta_em(o, malha_de('orelha', [(s * 0.079, 0.0, -0.008, 0.012, 0.03, 0.021)], 60, res=0.005, liso=1))
-        esfera(o, s * 0.031, 0.012, 0.079, 0.0105, seg=8)                 # o olho, escuro e brilhante
+    o = malha_de('cabeca_' + cab, bolas, 3400, res=0.0038, liso=2)
+    for sx in (-1, 1):
+        junta_em(o, malha_de('orelha', [(sx * 0.078, 0.0, -0.008, 0.011, 0.03, 0.02), (sx * 0.081, 0.004, -0.012, 0.006, 0.022, 0.012)], 80, res=0.004, liso=1))
+        esfera(o, sx * ox, oy, oz, R_OLHO, papel='corpo', seg=10)                       # o branco do olho
+        esfera(o, sx * ox, oy - 0.0008, oz + R_OLHO - 0.0035, 0.0058, seg=8)            # a íris escura, brilhante
     return o
 
-def pesos_cabeca(cab):
+def pesos_cabeca(cab, fem):
     longo = cab == 'longo'
     baixo = -0.13 if longo else -0.04                              # até onde o cabelo desce atrás
+    ox, oy, oz = OLHO
     def w(x, y, z):
+        # o branco do olho: os vértices da esfera do olho
+        branco = 1.0 if math.dist((abs(x), y, z), (ox, oy, oz)) < R_OLHO + 0.0008 else 0.0
+        if branco: return 1.0, 0.0, 0.0, 0.0
         linha = 0.05 + max(0.0, abs(x) - 0.035) * 0.45             # a linha do cabelo na testa (sobe um pouco nas entradas)
-        frente = ss(-0.01, 0.04, z)                                # 0 atrás, 1 na frente
-        alto = linha * frente + baixo * (1 - frente)               # na frente o cabelo começa na testa; atrás, na nuca
-        if not longo: alto = max(alto, -0.035 + ss(0.074, 0.08, abs(x)) * ss(-0.02, 0.02, z) * 0.06)   # a orelha aparece
-        cabelo = ss(alto - 0.008, alto + 0.008, y)
-        if longo: cabelo = max(cabelo, ss(0.062, 0.072, abs(x)) * (1 - ss(0.035, 0.05, z)) * ss(-0.13, -0.1, y))   # o cabelo dos lados
-        sobr = (1 - ss(0.004, 0.008, abs(y - 0.031))) * ss(0.012, 0.02, abs(x)) * (1 - ss(0.044, 0.052, abs(x))) * ss(0.07, 0.078, z)
-        return 0.0, 0.0, min(1.0, max(cabelo, sobr * 0.9)), 0.0
+        frente = ss(-0.01, 0.04, z)
+        alto = linha * frente + baixo * (1 - frente)
+        if not longo: alto = max(alto, -0.035 + ss(0.072, 0.079, abs(x)) * ss(-0.02, 0.02, z) * 0.06)   # a orelha aparece
+        cabelo = ss(alto - 0.012, alto + 0.012, y)
+        if longo: cabelo = max(cabelo, ss(0.06, 0.072, abs(x)) * (1 - ss(0.035, 0.05, z)) * ss(-0.13, -0.1, y))
+        # a sobrancelha: um arco por cima do olho, mais grossa no meio, fina na ponta (mais fina na mulher)
+        u = (abs(x) - 0.014) / 0.036                               # 0 na ponta de dentro, 1 na de fora
+        arco = 0.031 + 0.005 * math.sin(min(max(u, 0), 1) * math.pi) - 0.003 * u
+        larg = (0.0028 if fem else 0.004) * (1.2 - 0.6 * u)
+        sobr = (1 - ss(larg * 0.6, larg * 1.4, abs(y - arco))) * ss(-0.05, 0.05, u) * (1 - ss(0.95, 1.08, u)) * ss(0.068, 0.076, z)
+        # o cílio: a beira da pálpebra de cima, mais marcada na mulher
+        cilio = (1 - ss(0.0, 0.004, abs(y - (oy + 0.0045)))) * (1 - ss(0.013, 0.017, abs(abs(x) - ox))) * ss(0.084, 0.088, z) * (0.85 if fem else 0.45)
+        # o lábio: os dois lábios, com o canto se apagando
+        labio = (1 - ss(0.017, 0.024, abs(x))) * (1 - ss(0.007, 0.011, abs(y + 0.0455))) * ss(0.08, 0.087, z)
+        return 0.0, labio * (1.0 if fem else 0.75), min(1.0, max(cabelo, sobr * 0.95, cilio)), 0.0
     return w
 
 # ---------------- braço e perna ----------------
@@ -111,8 +141,9 @@ PECAS = {
     'tronco_m': (lambda: tronco('m'), pesos_tronco),
     'tronco_f': (lambda: tronco('f'), pesos_tronco),
     'tronco_b': (lambda: tronco('b'), pesos_tronco),
-    'cabeca_curto': (lambda: cabeca('curto'), pesos_cabeca('curto')),
-    'cabeca_longo': (lambda: cabeca('longo'), pesos_cabeca('longo')),
+    'cabeca_curto': (lambda: cabeca('curto', False), pesos_cabeca('curto', False)),
+    'cabeca_curto_f': (lambda: cabeca('curto', True), pesos_cabeca('curto', True)),
+    'cabeca_longo': (lambda: cabeca('longo', True), pesos_cabeca('longo', True)),
     'braco': (lambda: osso('braco', 0.3, 0.04, 0.035, musculo=0.008), lambda x, y, z: (1 - ss(0.15, 0.19, -y), 0, 0, 0)),
     'antebraco': (lambda: osso('antebraco', 0.28, 0.04, 0.03, musculo=0.009), lambda x, y, z: (0, 0, 0, 0)),
     'mao': (mao, lambda x, y, z: (0, 0, 0, 0)),
@@ -143,7 +174,8 @@ def exporta(o, pesos):
         out[grupo] = {'p': base64.b64encode(pb).decode(), 'n': base64.b64encode(nb).decode(), 'w': base64.b64encode(wb).decode(), 'i': base64.b64encode(ib).decode()}
     return out
 
-def cor(o, pesos, C):
+def cor(o, pesos, C, rosto=False):
+    if rosto: C = dict(C, camisa=(0.86, 0.82, 0.76), calca=tuple(C['pele'][i] * 0.5 + (0.45, 0.1, 0.1)[i] * 0.5 for i in range(3)))   # o branco do olho e o lábio
     me = o.data; cl = me.color_attributes.new('cor', 'FLOAT_COLOR', 'POINT')
     for v in me.vertices:
         x, y, z = -v.co.x, v.co.z, v.co.y
@@ -171,7 +203,7 @@ if FOTOS:
     for (t, cab, dx, C) in gentes:
         def poe(nome, x, y, z, esp=False, rx=0.0):
             src = objs[nome]; me = src.data.copy(); o = bpy.data.objects.new(nome, me); bpy.context.collection.objects.link(o)
-            cor(o, PECAS[nome][1], C)
+            cor(o, PECAS[nome][1], C, nome.startswith('cabeca'))
             o.location = B(dx + x, y, z); o.rotation_euler = (rx, 0, 0)
             if esp: o.scale = (-1, 1, 1)
         poe('tronco_' + t, 0, 0, 0); poe('cabeca_' + cab, 0, 1.58, 0)
@@ -190,8 +222,8 @@ if FOTOS:
     sol = bpy.data.objects.new('sol', bpy.data.lights.new('sol', 'SUN')); sol.data.energy = 3.5; sol.rotation_euler = (0.8, 0.2, 2.4); sc.collection.objects.link(sol)
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
     for arq, (pos, alvo, lente, w_, h_) in {'gente-corpo.png': ((0.9, 1.1, 4.2), (0, 0.88, 0), 50, 800, 900),
-                                            'gente-rosto-m.png': ((-0.2, 1.64, 0.75), (-0.35, 1.58, 0), 60, 600, 600),
-                                            'gente-rosto-f.png': ((0.55, 1.64, 0.75), (0.35, 1.58, 0), 60, 600, 600)}.items():
+                                            'gente-rosto-m.png': ((-0.25, 1.62, 0.7), (-0.35, 1.585, 0), 85, 600, 600),
+                                            'gente-rosto-f.png': ((0.45, 1.62, 0.7), (0.35, 1.585, 0), 85, 600, 600)}.items():
         sc.render.resolution_x, sc.render.resolution_y = w_, h_
         cam.data.lens = lente; cam.location = B(*pos); cam.rotation_euler = (Vector(B(*alvo)) - Vector(B(*pos))).to_track_quat('-Z', 'Y').to_euler()
         sc.render.filepath = os.path.join(FOTOS, arq); bpy.ops.render.render(write_still=True)
