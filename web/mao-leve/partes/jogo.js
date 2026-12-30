@@ -16,7 +16,7 @@ const IN = { fx: 0, fz: 0, corre: false, pula: false, pulaSeg: false, cipo: fals
 // ---------- os ajustes, guardados no aparelho ----------
 // câmera: 3 = de cima (o padrão: o macaco visto de fora, de cima e de trás), 2 = atrás (mais baixa, com mira), 1 = primeira pessoa
 const AJ_PADRAO = { toque: 'auto', bt: 1, cam: 3, fov: 72, dist: matchMedia('(pointer: coarse)').matches ? 7 : 9, sens: 1, inv: false, bal: true, blur: 1, qual: 'auto' };
-const PITCH = { 3: [-1.38, -0.3, -0.6], 2: [-1.0, 0.55, -0.22], 1: [-1.45, 1.45, -0.05] };   // limites do olhar e onde começa, por câmera
+const PITCH = { 3: [-1.38, 0.85, -0.6], 2: [-1.0, 1.0, -0.22], 1: [-1.45, 1.45, -0.05] };   // limites do olhar e onde começa, por câmera
 let AJ = { ...AJ_PADRAO };
 function leAjustes() { try { AJ = { ...AJ_PADRAO, ...JSON.parse(localStorage.getItem('maoleve-ajustes2') || '{}') }; } catch (e) { AJ = { ...AJ_PADRAO }; } if (reduz && localStorage.getItem('maoleve-ajustes2') === null) AJ.blur = 0; }
 function guardaAjustes() { try { localStorage.setItem('maoleve-ajustes2', JSON.stringify(AJ)); } catch (e) { /* sem armazenamento: vale só agora */ } }
@@ -349,9 +349,11 @@ function camera3(dt) {
     // o alvo segue o macaco macio (no meio-fio e no tombo a câmera não pula junto)
     const ky = 1 - Math.exp(-dt * 9);
     camAlvo.x = P.p.x; camAlvo.z = P.p.z; camAlvo.y = Math.abs(camAlvo.y - (P.p.y + 0.6)) > 6 ? P.p.y + 0.6 : lerp(camAlvo.y, P.p.y + 0.6, ky);
-    frenteDe(P.yaw, P.pitch, fwd);
-    const deCima = AJ.cam === 3;
-    const dist = (deCima ? AJ.dist : 3.4) + clamp(sp * (deCima ? 0.08 : 0.04), 0, deCima ? 3 : 1.2);
+    // olhando pro céu: a câmera para de rodar em volta do macaco perto do chão (desce até ali e chega mais perto)
+    // e daí em diante só inclina pra cima, como no GTA; o macaco fica embaixo na tela e o céu aparece
+    const deCima = AJ.cam === 3, pBaixo = deCima ? -0.22 : -0.08, sobe = clamp((P.pitch - pBaixo) / 0.9, 0, 1);
+    frenteDe(P.yaw, Math.min(P.pitch, pBaixo), fwd);
+    const dist = ((deCima ? AJ.dist : 3.4) + clamp(sp * (deCima ? 0.08 : 0.04), 0, deCima ? 3 : 1.2)) * (1 - sobe * 0.35);
     let k = 1;
     if (!deCima) {
       // a câmera de trás não entra na parede: anda do macaco pra trás e para antes de furar

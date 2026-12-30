@@ -48,7 +48,11 @@ Cada jogo web é uma página só, sem nada pra instalar.
   316 pra 158 chamadas de desenho.
   Os carros (hatch, sedã e picape) são modelados no Blender por script: `blender/carros.py` (precisa do módulo
   `bpy`, `pip install bpy==5.3.1` num Python 3.13) gera o `partes/carros-dados.js` com as malhas compactadas;
-  `python carros.py partes/carros-dados.js PASTA` também faz uma foto de cada no Cycles. Não edite o .js à mão. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
+  `python carros.py partes/carros-dados.js PASTA` também faz uma foto de cada no Cycles. Não edite o .js à mão.
+  O macaco também: `blender/macaco.py` faz cada peça (tronco, cabeça, braço, antebraço, mão, coxa, canela, pé) de
+  metaballs, com a origem na junta do esqueleto do jogo, e grava `partes/macaco-dados.js` com a malha e os pesos de
+  cor de cada vértice (boné escuro, pelo claro, pele da cara, pele preta). O jogo mistura as cores de cada macaco do
+  bando por esses pesos. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
   `teste-toque.cjs`, 48 ok, o controle do celular deitado com dedo de verdade; `teste-giro.cjs`, 33 ok, o jogo
   que gira sozinho pelo sensor quando o celular deita e a página não gira, como no app do Claude): precisa do `playwright`.
 
