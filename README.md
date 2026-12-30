@@ -52,7 +52,10 @@ Cada jogo web é uma página só, sem nada pra instalar.
   O macaco também: `blender/macaco.py` faz cada peça (tronco, cabeça, braço, antebraço, mão, coxa, canela, pé) de
   metaballs, com a origem na junta do esqueleto do jogo, e grava `partes/macaco-dados.js` com a malha e os pesos de
   cor de cada vértice (boné escuro, pelo claro, pele da cara, pele preta). O jogo mistura as cores de cada macaco do
-  bando por esses pesos. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
+  bando por esses pesos.
+  O povo também: `blender/gente.py` (usa as mesmas ferramentas do macaco.py) faz tronco de homem, de mulher e de
+  barrigudo, cabeça de cabelo curto e comprido, braço, antebraço, mão, coxa, canela e sapato, medidos pra 1,70 m, e
+  grava `partes/gente-dados.js`. Cada pessoa escala pela altura e pinta pele, camisa, calça, cabelo e sapato. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
   `teste-toque.cjs`, 48 ok, o controle do celular deitado com dedo de verdade; `teste-giro.cjs`, 33 ok, o jogo
   que gira sozinho pelo sensor quando o celular deita e a página não gira, como no app do Claude): precisa do `playwright`.
 

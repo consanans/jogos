@@ -13,6 +13,7 @@ function matsGente(T) {
   const RUGAS = BUMP.rugas(), FIOS = BUMP.fios();
   const pele = cor => { const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color('#FFD6C0'), sheenRoughness: 0.6, bumpMap: RUGAS, bumpScale: 0.9 }); return comSSS(m, '#FF6A4A', 0.55); };
   MAT = {
+    gente: (() => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, normalMap: T.tecido.normalMap }); m.normalScale.set(0.25, 0.25); return m; })(),
     pelo: pelo('#6E4428', '#D9A070'), peloEsc: pelo('#2C1A12', '#8A6048'), peloClaro: pelo('#E8C79A', '#FFF0D8'), peloGris: pelo('#9C8A80', '#F0E6E0'),
     cara: pele('#E3B58C'), mao: pele('#3A2418'),
     olho: new THREE.MeshPhysicalMaterial({ color: '#120A08', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05 }),
@@ -34,19 +35,29 @@ function osso(L, r, mat) { const g = new THREE.Group(); const p = malha(capsula(
 
 // ---------- as peças do macaco do Blender ----------
 // decodifica uma vez (as malhas são as mesmas pra todo macaco; só a cor de vértice muda de um pro outro)
-const PECAS_MAC = {};
-function pecaMacaco(nome) {
-  if (PECAS_MAC[nome]) return PECAS_MAC[nome];
+const PECAS_MAC = {}, PECAS_GENTE = {};
+function pecaDe(DADOS, nome, esc, cache) {
+  if (cache[nome]) return cache[nome];
   const bin = b => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
   const r = {};
-  for (const k in MACACO_DADOS[nome]) {
-    const d = MACACO_DADOS[nome][k];
-    const p16 = new Int16Array(bin(d.p)), p = new Float32Array(p16.length); for (let i = 0; i < p.length; i++) p[i] = p16[i] / 32767 * 0.5;
+  for (const k in DADOS[nome]) {
+    const d = DADOS[nome][k];
+    const p16 = new Int16Array(bin(d.p)), p = new Float32Array(p16.length); for (let i = 0; i < p.length; i++) p[i] = p16[i] / 32767 * esc;
     const n8 = new Int8Array(bin(d.n)), n = new Float32Array(n8.length); for (let i = 0; i < n.length; i++) n[i] = n8[i] / 127;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.computeBoundingSphere();
     r[k] = { position: g.attributes.position, normal: new THREE.BufferAttribute(n, 3), index: new THREE.BufferAttribute(new Uint16Array(bin(d.i)), 1), w: new Uint8Array(bin(d.w)), esfera: g.boundingSphere };
   }
-  return (PECAS_MAC[nome] = r);
+  return (cache[nome] = r);
+}
+const pecaMacaco = nome => pecaDe(MACACO_DADOS, nome, 0.5, PECAS_MAC);
+// uma malha do Blender com as cores desta pessoa ou macaco (a geometria é a mesma pra todo mundo; a cor é dela)
+function malhaPeca(d, cor, mat, matOlho) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', d.corpo.position); g.setAttribute('normal', d.corpo.normal); g.setIndex(d.corpo.index);
+  g.setAttribute('color', new THREE.BufferAttribute(cor(d.corpo.w), 3)); g.boundingSphere = d.corpo.esfera;
+  const m = malha(g, mat);
+  if (d.olho) { const go = new THREE.BufferGeometry(); go.setAttribute('position', d.olho.position); go.setAttribute('normal', d.olho.normal); go.setIndex(d.olho.index); go.boundingSphere = d.olho.esfera; m.add(malha(go, matOlho, false)); }
+  return m;
 }
 // a cor de cada vértice: o pelo de base, puxado pro boné escuro, o pelo claro, a pele da cara e a pele preta pelos pesos
 function corPorPeso(w, C) {
@@ -76,15 +87,7 @@ function fazMacaco(o = {}) {
   const base = o.pelo || MAT.pelo, mPele = base.clone(); mPele.userData = {}; mPele.color.set('#FFFFFF'); mPele.vertexColors = true; mPele.sheen = 0.3;   // o brilho de pelo é uma cor só: forte, acendia a cara e o boné juntos
   if (base.userData.sss) comSSS(mPele, base.userData.sss[0], base.userData.sss[1] * 0.45);   // a cor clara da cara já acende: menos brilho por trás
   if (o.marca) marcaPersonagem(mPele);
-  const peca = nome => {
-    const d = pecaMacaco(nome), g = new THREE.BufferGeometry();
-    g.setAttribute('position', d.corpo.position); g.setAttribute('normal', d.corpo.normal); g.setIndex(d.corpo.index);
-    g.setAttribute('color', new THREE.BufferAttribute(corPorPeso(d.corpo.w, cores), 3));
-    g.boundingSphere = d.corpo.esfera;
-    const corpoM = malha(g, mPele);
-    if (d.olho) { const go = new THREE.BufferGeometry(); go.setAttribute('position', d.olho.position); go.setAttribute('normal', d.olho.normal); go.setIndex(d.olho.index); go.boundingSphere = d.olho.esfera; corpoM.add(malha(go, C.olho, false)); }
-    return corpoM;
-  };
+  const peca = nome => malhaPeca(pecaMacaco(nome), w => corPorPeso(w, cores), mPele, C.olho);
   const tronco = peca('tronco'); corpo.add(tronco);
   const pesc = new THREE.Group(); pesc.position.set(0, 0.25, 0.02); corpo.add(pesc);
   const cab = peca('cabeca'); pesc.add(cab);
@@ -275,23 +278,42 @@ const TIPOS = {
   tonhao:  { nome: 'Tonhão', alt: 1.82, vel: 1.2, pele: '#9A6444', cab: '#2A1A12', camisa: '#E8323A', calca: '#2A2236', item: 'coxinha', onde: 'mao', barriga: true, peso: 9,
              falas: ['Minha coxinha!', 'Ô loco, nem deu tempo de morder.'] },
 };
+// o corpo veio do Blender (blender/gente.py): homem, mulher ou barrigudo, cabelo curto ou comprido, medido pra 1,70 m.
+// Cada peça escala pela altura; a criança ganha a cabeça maior. A cor de cada um sai dos pesos de vértice.
+const MULHER = { lari: 1, cida: 1, brenda: 1, gabi: 1 }, CAB_LONGO = { gabi: 1 };
+function corGente(w, C) {
+  const n = w.length / 4, out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const a = w[i * 4] / 255, b = w[i * 4 + 1] / 255, c = w[i * 4 + 2] / 255, d = w[i * 4 + 3] / 255, p = Math.max(0, 1 - a - b - c - d);
+    for (let j = 0; j < 3; j++) { const q = ['r', 'g', 'b'][j]; out[i * 3 + j] = C.pele[q] * p + C.camisa[q] * a + C.calca[q] * b + C.cab[q] * c + C.sapato[q] * d; }
+  }
+  return out;
+}
 function fazPessoa(tp) {
-  const T = TIPOS[tp], k = T.alt / 1.7, g = new THREE.Group();
-  const pele = MAT.pele(T.pele), camisa = MAT.tecido(T.camisa), calca = MAT.tecido(T.calca), cab = MAT.cabelo(T.cab);
-  const quadril = 0.92 * k, ombro = 1.42 * k;
-  const pernas = [-1, 1].map(s => { const p = osso(0.46 * k, 0.07 * k, calca); p.position.set(s * 0.1 * k, quadril, 0); const c = osso(0.44 * k, 0.06 * k, calca); c.position.y = -0.46 * k; p.add(c); const pe = malha(new THREE.BoxGeometry(0.1 * k, 0.07 * k, 0.24 * k), MAT.plastico('#2A2226', 0.6)); pe.position.set(0, -0.44 * k, 0.06 * k); c.add(pe); g.add(p); return { p, c }; });
-  const tronco = malha(capsula(0.17 * k * (T.barriga ? 1.18 : 1), 0.34 * k), camisa); tronco.position.y = (quadril + ombro) / 2 + 0.02; tronco.scale.set(1, 1, 0.72); g.add(tronco);
-  const cabeca = new THREE.Group(); cabeca.position.y = ombro + 0.16 * k; g.add(cabeca);
-  cabeca.add(malha(bola(0.13 * k, 18, 14), pele));
-  const cabelo = malha(new THREE.SphereGeometry(0.137 * k, 18, 10, 0, TAU, 0, Math.PI * 0.55), cab); cabelo.position.y = 0.012 * k; cabelo.rotation.x = -0.35; cabeca.add(cabelo);
-  if (T.coque) { const c = malha(bola(0.07 * k, 10, 8), cab); c.position.set(0, 0.13 * k, -0.06 * k); cabeca.add(c); }
-  if (T.rabo) { const c = malha(capsula(0.045 * k, 0.18 * k), cab); c.position.set(0, -0.02 * k, -0.14 * k); c.rotation.x = 0.5; cabeca.add(c); }
-  if (T.chapeu) { const ch = new THREE.Group(); const pm = MAT.tecido('#D8B068'); ch.add(malha(new THREE.CylinderGeometry(0.11 * k, 0.12 * k, 0.1 * k, 16), pm)); const aba = malha(new THREE.CylinderGeometry(0.22 * k, 0.22 * k, 0.015, 20), pm); aba.position.y = -0.045 * k; ch.add(aba); ch.position.y = 0.12 * k; cabeca.add(ch); }
-  [-1, 1].forEach(s => { const o = malha(bola(0.016 * k, 8, 6), MAT.olho, false); o.position.set(s * 0.045 * k, 0.02 * k, 0.118 * k); cabeca.add(o); });
-  const boca = malha(new THREE.TorusGeometry(0.025 * k, 0.006, 5, 12, Math.PI), MAT.mao, false); boca.position.set(0, -0.045 * k, 0.12 * k); boca.rotation.z = Math.PI; cabeca.add(boca);
-  const bracos = [-1, 1].map(s => { const a = osso(0.3 * k, 0.05 * k, camisa); a.position.set(s * 0.22 * k, ombro, 0); const b = osso(0.28 * k, 0.045 * k, pele); b.position.y = -0.3 * k; a.add(b); const m = malha(bola(0.05 * k, 10, 8), pele); m.position.y = -0.28 * k; b.add(m); g.add(a); return { a, b, m }; });
+  const T = TIPOS[tp], k = T.alt / 1.7, g = new THREE.Group(), fem = !!MULHER[tp], kh = k * (T.crianca ? 1.22 : 1);
+  const C = { pele: new THREE.Color(T.pele), camisa: new THREE.Color(T.camisa), calca: new THREE.Color(T.calca), cab: new THREE.Color(T.cab), sapato: new THREE.Color(T.sapato || '#2A2226') };
+  const peca = (nome, esc, esq) => { const m = malhaPeca(pecaDe(GENTE_DADOS, nome, 2, PECAS_GENTE), w => corGente(w, C), MAT.gente, MAT.olho); m.scale.set(esq ? -esc : esc, esc, esc); return m; };
+  const cab = MAT.cabelo(T.cab);
+  const tronco = peca(T.barriga ? 'tronco_b' : fem ? 'tronco_f' : 'tronco_m', k); g.add(tronco);
+  const pernas = [-1, 1].map(s => {
+    const p = new THREE.Group(); p.position.set(s * 0.1 * k, 0.92 * k, 0); p.add(peca('coxa', k, s < 0));
+    const c = new THREE.Group(); c.position.y = -0.46 * k; c.add(peca('canela', k, s < 0)); p.add(c);
+    const pe = peca('pe', k, s < 0); pe.position.y = -0.44 * k; c.add(pe); g.add(p); return { p, c };
+  });
+  const cabeca = new THREE.Group(); cabeca.position.y = 1.58 * k; g.add(cabeca);
+  cabeca.add(peca(CAB_LONGO[tp] ? 'cabeca_longo' : 'cabeca_curto', kh));
+  if (T.coque) { const c = malha(bola(0.05 * kh, 10, 8), cab); c.position.set(0, 0.09 * kh, -0.08 * kh); cabeca.add(c); }
+  if (T.rabo) { const c = malha(capsula(0.032 * kh, 0.14 * kh), cab); c.position.set(0, -0.02 * kh, -0.11 * kh); c.rotation.x = 0.45; cabeca.add(c); }
+  if (T.chapeu) { const ch = new THREE.Group(); const pm = MAT.tecido('#D8B068'); ch.add(malha(new THREE.CylinderGeometry(0.085 * kh, 0.095 * kh, 0.09 * kh, 16), pm)); const aba = malha(new THREE.CylinderGeometry(0.19 * kh, 0.19 * kh, 0.012, 20), pm); aba.position.y = -0.04 * kh; ch.add(aba); ch.position.y = 0.1 * kh; cabeca.add(ch); }
+  const boca = malha(new THREE.TorusGeometry(0.014 * kh, 0.0035 * kh, 5, 12, Math.PI), MAT.mao, false); boca.position.set(0, -0.046 * kh, 0.091 * kh); boca.rotation.z = Math.PI; cabeca.add(boca);
+  const ox = (fem ? 0.18 : 0.2) * k;
+  const bracos = [-1, 1].map(s => {
+    const a = new THREE.Group(); a.position.set(s * ox, 1.41 * k, 0); a.add(peca('braco', k, s < 0));
+    const b = new THREE.Group(); b.position.y = -0.3 * k; b.add(peca('antebraco', k, s < 0)); a.add(b);
+    const m = new THREE.Group(); m.position.y = -0.28 * k; m.add(peca('mao', k, s < 0)); b.add(m); g.add(a); return { a, b, m };
+  });
   const it = T.item ? fazItem(T.item) : null;
-  g.userData = { T, k, pernas, bracos, cabeca, boca, item: it, tronco };
+  g.userData = { T, k, kh, pernas, bracos, cabeca, boca, item: it, tronco };
   if (it) poeItem(g, it);
   return g;
 }
@@ -299,8 +321,8 @@ function fazPessoa(tp) {
 function poeItem(g, it) {
   const U = g.userData, onde = U.T.onde, k = U.k;
   if (onde === 'mao' || onde === 'alto' || onde === 'peito') { U.bracos[1].m.add(it); it.position.set(0, -0.04, 0.05); if (onde === 'alto') it.position.set(0, 0.5, 0.05); }
-  else if (onde === 'cabeca') { U.cabeca.add(it); it.position.set(0, 0.1 * k, 0.01); it.rotation.y = 0; }
-  else if (onde === 'rosto') { U.cabeca.add(it); it.position.set(0, 0.025 * k, 0.135 * k); }
+  else if (onde === 'cabeca') { U.cabeca.add(it); it.position.set(0, 0.075 * U.kh, 0.0); it.rotation.y = 0; }
+  else if (onde === 'rosto') { U.cabeca.add(it); it.position.set(0, 0.013 * U.kh, 0.1 * U.kh); }
   U.item = it;
 }
 function posePessoa(g, s, t) {
@@ -336,10 +358,10 @@ function fazGuarda() {
   TIPOS.juca = { nome: 'Seu Juca', alt: 1.76, vel: 1.1, pele: '#8C5A3C', cab: '#1B1416', camisa: '#C9A36A', calca: '#4A3A2E', item: null, peso: 0, barriga: true, falas: [] };
   const g = fazPessoa('juca'), U = g.userData, k = U.k;
   const bone = new THREE.Group(); const bm = MAT.tecido('#3D4A70');
-  bone.add(malha(new THREE.SphereGeometry(0.14 * k, 16, 8, 0, TAU, 0, Math.PI / 2), bm));
-  const aba = malha(new THREE.CylinderGeometry(0.11 * k, 0.11 * k, 0.012, 16, 1, false, -Math.PI / 2, Math.PI), bm); aba.position.set(0, 0.005, 0.08 * k); bone.add(aba);
-  bone.position.y = 0.04 * k; U.cabeca.add(bone);
-  const apito = malha(new THREE.CylinderGeometry(0.012, 0.015, 0.05, 8), MAT.metal('#E0B04A', 0.3)); apito.position.set(0.05, -0.08 * k, 0.12 * k); apito.rotation.z = Math.PI / 2; U.cabeca.add(apito);
+  bone.add(malha(new THREE.SphereGeometry(0.098 * k, 16, 8, 0, TAU, 0, Math.PI / 2), bm));
+  const aba = malha(new THREE.CylinderGeometry(0.085 * k, 0.085 * k, 0.012, 16, 1, false, -Math.PI / 2, Math.PI), bm); aba.position.set(0, 0.005, 0.07 * k); bone.add(aba);
+  bone.position.y = 0.035 * k; U.cabeca.add(bone);
+  const apito = malha(new THREE.CylinderGeometry(0.012, 0.015, 0.05, 8), MAT.metal('#E0B04A', 0.3)); apito.position.set(0.03, -0.12 * k, 0.07 * k); apito.rotation.z = Math.PI / 2; U.cabeca.add(apito);
   // a rede: cabo, aro e o saco de malha
   const rede = new THREE.Group();
   const cabo = malha(new THREE.CylinderGeometry(0.018, 0.02, 1.6, 8), MAT.tecido('#7A5236')); cabo.position.y = 0.8; rede.add(cabo);
