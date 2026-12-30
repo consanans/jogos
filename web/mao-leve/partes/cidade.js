@@ -292,7 +292,7 @@ function comLuzAssada(mat) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoL; uniform sampler2D tLuzMapa; uniform float uNoiteLuz, uMapaT;')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
       { vec4 lb = texture2D(tLuzMapa, (vMundoL.xz + uMapaT) / (2.0 * uMapaT));
-        reflectedLight.indirectDiffuse *= lb.r; reflectedLight.indirectSpecular *= lb.r; reflectedLight.directDiffuse *= mix(1.0, lb.r, 0.3);
+        float ao = mix(0.5, 1.0, lb.r); reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao; reflectedLight.directDiffuse *= mix(1.0, lb.r, 0.3);
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.68, 0.38) * lb.g * uNoiteLuz * 1.1; }`);
   };
   mat.customProgramCacheKey = () => 'luzAssada';
@@ -730,7 +730,7 @@ function montaCidade(cena, T) {
   const poças = POSTES.map(([x, z]) => [x, z, 7, 0.9]).concat((L.estadio.refletores || []).map(f => [f.x * 0.55, f.z * 0.55 + L.estadio.campo.cz * 0.45, 46, 0.55]));
   assaLuz(ARVS, poças);
   [M_.chao, M_.asfalto, M_.calcada, M_.pave, M_.terra, M_.pista].forEach(comLuzAssada);
-  [M_.asfalto, M_.calcada, M_.pave].forEach(m => comSujeira(m, 'chao'));
+  comSujeira(M_.asfalto, 'asfalto'); [M_.calcada, M_.pave].forEach(m => comSujeira(m, 'chao'));
   [M_.predio, M_.trim, M_.concreto].forEach(m => m && comSujeira(m, 'parede'));
   const ME = { predio: M_.predio, branco: M_.branco, concreto: M_.concreto, madeira: M_.madeira, pista: M_.pista, terra: M_.terra, pave: M_.pave, calcada: M_.calcada, asfalto: M_.asfalto, telha: M_.telha };
   for (const k in extra) malhaDe(extra[k], ME[k], !['terra', 'pave', 'calcada', 'asfalto', 'pista'].includes(k));

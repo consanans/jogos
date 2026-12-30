@@ -4,7 +4,7 @@
 // Sem eles (ou com --cdn), o three vem do jsdelivr como antes.
 import fs from 'fs'; import path from 'path'; import { createRequire } from 'module';
 const dir = path.dirname(new URL(import.meta.url).pathname), le = f => fs.readFileSync(path.join(dir, 'partes', f), 'utf8');
-const PARTES = ['base.js', 'ceu.js', 'cidade.js', 'gente.js', 'particulas.js', 'pos.js', 'som.js', 'missoes.js', 'otimiza.js', 'jogo.js'];
+const PARTES = ['base.js', 'ceu.js', 'cidade.js', 'gente.js', 'particulas.js', 'pos.js', 'som.js', 'carros-dados.js', 'missoes.js', 'otimiza.js', 'jogo.js'];
 const js = PARTES.map(le).join('\n');
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
 const topo = le('topo.html').trimEnd();

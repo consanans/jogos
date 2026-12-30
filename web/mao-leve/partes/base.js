@@ -331,7 +331,7 @@ const RECEITAS = {
     return [512, (u, v) => {
       const n = f(u, v), [d1, , id] = c(u, v), brita = sstep(0.32, 0.1, d1) * (0.4 + ((id * 9301) % 1) * 0.6);
       const mancha = sstep(0.58, 0.78, t(u, v)), trinca = sstep(0.018, 0.0, Math.abs(tr(u, v) - 0.5));
-      const k = 0.24 + n * 0.06 + brita * 0.12 - mancha * 0.05 - trinca * 0.07;   // asfalto gasto é cinza-chumbo, não preto
+      const k = 0.42 + n * 0.05 + brita * 0.06 - mancha * 0.06 - trinca * 0.05;   // asfalto gasto é cinza-chumbo, não preto
       return [k * 1.06, k * 1.0, k * 0.97, n * 0.25 + brita * 0.22 - trinca * 0.4, 0.9 - mancha * 0.3, 0];
     }, 1.6];
   },
@@ -428,11 +428,11 @@ function comSujeira(mat, tipo) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoS;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMundoS = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoS;\n' + RUIDO_SJ)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (tipo === 'chao' ? `
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (tipo !== 'parede' ? `
       { float m1 = fsj(vMundoS.xz * 0.045), m2 = fsj(vMundoS.xz * 0.21 + 31.0), m3 = rsj(vMundoS.xz * 1.3);
         float enc = smoothstep(0.35, 0.8, m1) * 0.22 + smoothstep(0.55, 0.85, m2) * 0.16;   // o encardido em manchas grandes
         float oleo = smoothstep(0.72, 0.9, fsj(vMundoS.xz * 0.33 + 77.0)) * 0.18;            // a mancha escura e lisinha
-        diffuseColor.rgb *= (1.0 - enc - oleo) * (0.94 + m3 * 0.1);
+        diffuseColor.rgb *= (1.0 - (enc + oleo) * ${tipo === 'asfalto' ? '0.55' : '1.0'}) * (0.94 + m3 * 0.1);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.33))), smoothstep(0.3, 0.7, m1) * 0.25);
         roughnessFactor = clamp(roughnessFactor - oleo * 2.2, 0.08, 1.0); }` : `
       { float h = vMundoS.y, al = vMundoS.x + vMundoS.z;

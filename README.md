@@ -45,7 +45,10 @@ Cada jogo web é uma página só, sem nada pra instalar.
   perto. A conta: LOD das árvores e dos detalhes por trecho, occlusion culling da gente atrás de prédio,
   capim, flor e pétala instanciados em blocos de 40 m (uns 97 mil), trim sheet das fachadas, malhas
   quantizadas (6,0 MB viram 2,9 MB) e pools dos balões, números, redes e guardas. No Centro, a cena cai de
-  316 pra 158 chamadas de desenho. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
+  316 pra 158 chamadas de desenho.
+  Os carros (hatch, sedã e picape) são modelados no Blender por script: `blender/carros.py` (precisa do módulo
+  `bpy`, `pip install bpy==5.3.1` num Python 3.13) gera o `partes/carros-dados.js` com as malhas compactadas;
+  `python carros.py partes/carros-dados.js PASTA` também faz uma foto de cada no Cycles. Não edite o .js à mão. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
   `teste-toque.cjs`, 48 ok, o controle do celular deitado com dedo de verdade; `teste-giro.cjs`, 33 ok, o jogo
   que gira sozinho pelo sensor quando o celular deita e a página não gira, como no app do Claude): precisa do `playwright`.
 
