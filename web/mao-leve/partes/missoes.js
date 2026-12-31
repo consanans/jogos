@@ -20,7 +20,7 @@ const QUEM = {
 };
 const LUGAR_DE = { calcadao: 'calcadao', catedral: 'catedral', bosque: 'bosque', arthur: 'arthur', igapo: 'igapo', zerao: 'zerao', estadio: 'estadio', gleba: 'gleba' };
 
-// ---------- as missões: quinze, duas em quase todo lugar ----------
+// ---------- as missões a pé: quinze, duas em quase todo lugar (as cinco de carro tão em missoes-carro.js) ----------
 // tipos: argolas (passar por dentro, na ordem), alto (chegar num ponto alto), coleta (juntar N coisas),
 // roubo1 (pegar a coisa de uma pessoa certa e levar), rush (N roubos num lugar), entrega (levar sem a guarda pegar), pedido (o do dia)
 const MISSOES = [
@@ -378,7 +378,7 @@ function rouba(v) {
   const f = v.T.falas; fala(v.g, f[(Math.random() * f.length) | 0], '', 2.6, v.T.alt + 0.35); Som.fala(v.voz, 4, true);
   if (!noChao(v)) { v.estado = 'bravo'; v.tEst = 1.1; }
   S.alerta = Math.min(5, S.alerta + 0.75 + (it.valor >= 400 ? 0.9 : 0));
-  for (const o of povo) if (o.ativo && o !== v && Math.hypot(o.x - v.x, o.z - v.z) < 9) o.esperto = 10;
+  for (const o of povo) if (o.ativo && o !== v && !o.alvo && Math.hypot(o.x - v.x, o.z - v.z) < 9) o.esperto = 10;   // (o alvo da missão não esconde: ela tem relógio)
   if (k === 'selfie') S.fatos.selfie = true;
   S.fatos.roubos++;
   aoRoubar(v, k);
@@ -640,6 +640,8 @@ function passoCarros(dtP) {
         if (d < -(4.2 + Mc[0])) { X.quem.delete(c); continue; }
         if (X.quem.has(c) || d > 20 || d < 0) continue;
         const outro = c.eixo === 'h' ? 'v' : 'h';
+        // a vez é de quem tá na frente da fila: dada pro de trás, os dois se esperavam e a esquina travava pra sempre
+        if (d < 14 && c.rua.some(o => { if (o.mao || o.dir !== c.dir || o.giro > 0 || X.quem.has(o)) return false; const e = (o.s - c.s) * c.dir; return e > 0 && e < d; })) { X.espera[c.eixo] += dt; quer = Math.min(quer, ate(d - 4.4 - Mc[0])); continue; }
         if (!X.quem.size || (X.eixo === c.eixo && X.espera[outro] < 4)) { if (d < 14) { X.eixo = c.eixo; X.quem.add(c); X.espera[c.eixo] = 0; } }
         else { X.espera[c.eixo] += dt; quer = Math.min(quer, ate(d - 4.4 - Mc[0])); }
       }
@@ -654,7 +656,7 @@ function passoCarros(dtP) {
     if (SOLTOS.length && longe < 150) { const d = carroNaFrente(c, Mc); if (d < 99) { quer = Math.min(quer, ate(d - 1.3)); if (d < 5 && c.vel > 3) Som.buzina(); } }
     if (c.choque > 0) { c.choque -= dt; quer = 0; }
     // gente, guarda ou macaco na frente: freia
-    const freia = (x, y, z) => { const rx = x - c.x, rz = z - c.z, f = rx * c.fx + rz * c.fz, l = Math.abs(rx * c.fz - rz * c.fx); if (f > 0 && f < 14 && l < Mc[1] + 0.6 && y < 1.2) { quer = Math.min(quer, ate(f - Mc[0] - 0.9)); return f; } return 99; };
+    const freia = (x, y, z) => { const rx = x - c.x, rz = z - c.z, f = rx * c.fx + rz * c.fz, l = Math.abs(rx * c.fz - rz * c.fx); if (f > Mc[0] - 0.3 && f < 14 && l < Mc[1] + 0.6 && y < 1.2) { quer = Math.min(quer, ate(f - Mc[0] - 0.9)); return f; } return 99; };
     if (!S.demo) {
       const f = S.carro ? 99 : freia(P.p.x, P.p.y, P.p.z); if (f < 7 && c.vel > 2) Som.buzina();
       if (longe < 150) for (const g of guardas) freia(g.p.x, g.p.y, g.p.z);
@@ -702,6 +704,7 @@ function comecaMissao(d) {
   }
   if (d.tipo === 'rush') for (let i = 0; i < 6; i++) { const v = povo.find(o => !o.ativo); if (!v) break; const C = CAMINHOS.filter(c => c.zona === 'calcadao')[i % 4]; poePessoa(v, C, 0); v.x = S.p.p.x + (Math.random() - 0.5) * 60; v.z = C.pts[0].z; v.k = v.x > S.p.p.x ? 0 : 1; }
   if (d.tipo === 'entrega') { M2.dest = d.destino(); S.alerta = Math.max(S.alerta, 3.2); S.guardaCd = 0; const s = sacolaMesh.clone(); s.position.set(0, 0.06, 0.02); mac3.userData.costas.add(s); M2.sacola = s; }
+  if (d.carro) comecaCarro(M2);
   Som.argola(0);
   toast(`<b>${d.titulo}</b>${d.limite ? ` · ${tempoTxt(d.limite)}` : ''}`, 2.2);
   $('#missao').hidden = false;
@@ -711,6 +714,7 @@ function passoMissao(dt) {
   const M2 = S.missao; if (!M2) return;
   const d = M2.d, P = S.p, pc = V3(P.p.x, P.p.y + CENTRO, P.p.z);
   if (M2.rel) M2.t += dt;
+  if (d.carro) { if (d.limite && M2.t > d.limite) return falha('Acabou o tempo.'); return passoMissaoCarro(dt); }
   if (d.limite && M2.t > d.limite) return falha('Acabou o tempo.');
   if (d.tipo === 'argolas') {
     const alvo = M2.pts[M2.i];
@@ -752,6 +756,7 @@ function acabaMissao() {
   if (M2.meshes) M2.meshes.forEach(m => cena.remove(m));
   if (M2.sacola) M2.sacola.parent && M2.sacola.parent.remove(M2.sacola);
   if (M2.pessoa) M2.pessoa.alvo = false;
+  if (M2.d.carro) limpaMissaoCarro(M2);
   aneis.forEach(a => { a.visible = false; });
   S.missao = null; $('#missao').hidden = true;
 }
@@ -762,7 +767,7 @@ function falha(motivo) {
 }
 function completa(d, semTempo) {
   const M2 = S.missao && S.missao.d === d ? S.missao : null;
-  const t = M2 ? M2.t : 0;
+  const t = M2 ? M2.t : 0, extra = M2 && M2.extra ? M2.extra + '<br>' : '';
   const G2 = guardado(); G2.feitas = G2.feitas || {};
   const ant = G2.feitas[d.id], recorde = d.limite && (!ant || !ant.melhor || t < ant.melhor);
   const reg = { melhor: d.limite ? (ant && ant.melhor ? Math.min(ant.melhor, t) : t) : 0, quando: chaveDia(S.dia) };
@@ -778,14 +783,14 @@ function completa(d, semTempo) {
   const pc = S.p.p;
   est.solta(pc.x, pc.y + 1.2, pc.z, 50, { cor: ['#F5C02E', '#FF4F9A', '#FFFFFF', '#B07CFF'], espalha: 5, sobe: 1.4, vida: 1.4, tam: 0.08, g: 4, forma: 2 }, S.tempoReal);
   const total = Object.keys(G2.feitas).filter(k => MIS[k]).length;
-  toast(`<b>Missão cumprida!</b> ${d.titulo}${!semTempo && d.limite ? ` em ${tempoTxt(t)}${recorde && ant ? ' (recorde)' : ''}` : ''}.<br>${total} de ${MISSOES.length} com o bando.`, 3.6);
+  toast(`<b>Missão cumprida!</b> ${d.titulo}${!semTempo && d.limite ? ` em ${tempoTxt(t)}${recorde && ant ? ' (recorde)' : ''}` : ''}.<br>${extra}${total} de ${MISSOES.length} com o bando.`, 3.6);
 }
 function fazColetavel(forma) {
   const g = new THREE.Group();
   if (forma === 'bolinha') {
     const b = malha(bola(0.11, 16, 12), new THREE.MeshPhysicalMaterial({ color: '#F5D020', roughness: 0.9, sheen: 1, sheenColor: new THREE.Color('#FFF6C0'), emissive: new THREE.Color('#F5C02E'), emissiveIntensity: 0.35 }));
     g.add(b);
-  } else { const pm = MAT.comida('#FFF1D6', 0.8); pm.emissive = new THREE.Color('#FFE2B0'); pm.emissiveIntensity = 0.25; for (let i = 0; i < 6; i++) g.add(malha(bola(0.05, 6, 5), pm)).position.set((Math.random() - 0.5) * 0.12, Math.random() * 0.08, (Math.random() - 0.5) * 0.12); }
+  } else { const pm = MAT.comida('#FFF1D6', 0.8); pm.emissive = new THREE.Color('#FFE2B0'); pm.emissiveIntensity = 0.25; for (let i = 0; i < 6; i++) { const q = malha(bola(0.05, 6, 5), pm); q.position.set((Math.random() - 0.5) * 0.14, Math.random() * 0.1, (Math.random() - 0.5) * 0.14); g.add(q); } }
   const luz = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.6, 0.4), side: THREE.DoubleSide, transparent: true, opacity: 0.7, ...MISTURA }));
   luz.rotation.x = -Math.PI / 2; luz.position.y = -0.18; g.add(luz);
   return g;
@@ -862,6 +867,7 @@ function desenhaMundo(t, dt) {
       a.scale.setScalar(k ? 0.85 : 1 + Math.sin(t * 6) * 0.06);
     }
   }
+  if (M2 && M2.d.carro) desenhaMissaoCarro(M2, t);
   if (M2 && M2.meshes) M2.meshes.forEach((m, i) => { m.position.y = M2.pts[i].y + Math.sin(t * 3 + i) * 0.07; m.rotation.y = t * 1.5 + i; });
   for (const id in bandeirasM) { const p = bandeirasM[id].userData.pano; const pa = p.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i); pa.setZ(i, Math.sin(t * 5 + x * 4) * 0.08 * (x + 0.6)); } pa.needsUpdate = true; }
   desenhaCarros();
@@ -975,6 +981,7 @@ function marcadores() {
       if (M2.d.tipo === 'coleta') { let bd = 1e9; M2.pts.forEach((q, i) => { if (M2.pegos[i]) return; const d = q.distanceTo(P.p); if (d < bd) { bd = d; p = q; } }); txt = `${M2.conta}/${M2.d.n} · ${Math.round(bd)} m`; }
       if (M2.d.tipo === 'roubo1' && M2.fase === 0 && M2.pessoa.ativo) { p = mkP.set(M2.pessoa.x, M2.pessoa.y + 2.2, M2.pessoa.z); txt = `${M2.pessoa.T.nome} · ${dist(M2.pessoa)} m`; }
       if (M2.d.tipo === 'entrega') { p = M2.dest.p; txt = `Zóio · ${Math.round(p.distanceTo(P.p))} m`; }
+      if (M2.d.carro) { const a = alvoCarro(M2); if (a) { p = mkP.set(a.x, a.y, a.z); txt = `${a.txt} · ${dist(a)} m`; } }
       if (p) mk('obj', p, 'obj', '●', txt, true);
     }
   }
@@ -1007,12 +1014,14 @@ function hud(dt) {
     if (d.tipo === 'roubo1') obj = M2.fase ? `Leva a chave pro ${d.quem}` : `Pega a chave do ${M2.pessoa.T.nome}`;
     if (d.tipo === 'rush') obj = `${M2.conta} de ${d.n} roubos no Calçadão`;
     if (d.tipo === 'entrega') obj = 'Leva a sacola pro Zóio';
+    if (d.carro) obj = objetivoCarro(M2);
     set('mo', obj, v => { $('#m-obj').textContent = v; });
     const rest = d.limite ? d.limite - M2.t : 0;
     set('mt', d.limite && M2.rel ? tempoTxt(rest) : '', v => { const e = $('#m-tempo'); e.textContent = v; e.classList.toggle('pouco', rest < 10); });
   }
   const a = acaoAgora();
-  set('acao', a ? a.txt : '', v => {
+  // andando de carro, a dica do E sai da frente (o E continua valendo); no celular o botão fica
+  set('acao', a && !(S.carro && !toqueOn && Math.abs(S.carro.vel) > 4) ? a.txt : '', v => {
     if (toqueOn) { const b = $('#t-acao'); b.hidden = !v; b.textContent = v; $('#dica').hidden = true; }
     else { const e = $('#dica'); e.hidden = !v; e.innerHTML = v ? `<kbd>E</kbd>${v}` : ''; }
   });
@@ -1041,11 +1050,12 @@ function mini() {
   x.translate(W / 2, W / 2); x.rotate(P.yaw); x.scale(esc, esc);
   x.drawImage(cid.mapaCv, -(P.p.x + MAPA), -(P.p.z + MAPA), MAPA * 2, MAPA * 2);
   const ponto = (px, pz, cor, r) => { x.fillStyle = cor; x.beginPath(); x.arc(px - P.p.x, pz - P.p.z, r / esc, 0, TAU); x.fill(); x.lineWidth = 1.5 / esc; x.strokeStyle = '#1B1416'; x.stroke(); };
+  if (S.missao && S.missao.d.carro) gpsNoMapa(x, esc, k, S.missao);
   for (const q of bandoM) ponto(q.x, q.z, '#F5C02E', 4.5 * k);
   for (const h of ESCONDE) ponto(h.p.x, h.p.z, '#C98A52', 4 * k);
   for (const g of guardas) ponto(g.p.x, g.p.z, '#FFF3E3', 3.5 * k);
   const M2 = S.missao;
-  if (M2) { const o = M2.d.tipo === 'argolas' ? M2.pts[M2.i] : M2.d.tipo === 'entrega' ? M2.dest.p : M2.d.tipo === 'roubo1' && !M2.fase ? M2.pessoa : M2.d.tipo === 'alto' ? M2.alvos[0].p : null; if (o) ponto(o.x, o.z, '#FF4F9A', 5 * k); }
+  if (M2) { const o = M2.d.tipo === 'argolas' ? M2.pts[M2.i] : M2.d.tipo === 'entrega' ? M2.dest.p : M2.d.tipo === 'roubo1' && !M2.fase ? M2.pessoa : M2.d.tipo === 'alto' ? M2.alvos[0].p : M2.d.carro ? alvoCarro(M2) : null; if (o) ponto(o.x, o.z, '#FF4F9A', 5 * k); }
   x.restore();
   // o macaco no meio, apontando pra onde olha
   x.fillStyle = '#FF4F9A'; x.strokeStyle = '#FFF3E3'; x.lineWidth = 1.5 * k;
@@ -1213,6 +1223,7 @@ function pintaConversa() {
   $('#c-nome').textContent = conversaCom; $('#c-lugar').textContent = `${L.nome} · ${ms.length > 1 ? `missão ${conversaI + 1} de ${ms.length}` : 'missão'}`;
   $('#c-titulo').textContent = d.titulo; $('#c-fala').textContent = falaDe(d);
   const chips = [];
+  if (d.carro) chips.push('De carro');
   if (d.limite) chips.push(`Tempo: ${tempoTxt(d.limite)}`);
   if (d.id === 'pedido') chips.push(S.pedidoFeito ? 'Hoje já foi entregue' : 'Vale o dobro no oco');
   else if (r) chips.push(r.melhor ? `Feita · melhor ${tempoTxt(r.melhor)}` : 'Feita');
@@ -1221,7 +1232,7 @@ function pintaConversa() {
   const b = $('#b-aceita');
   b.textContent = d.id === 'pedido' ? 'Tá, vou atrás' : r ? 'Fazer de novo' : 'Bora';
   let o = $('#b-outra');
-  if (ms.length > 1) { if (!o) { o = document.createElement('button'); o.id = 'b-outra'; o.className = 'bs'; o.onclick = () => { conversaI = (conversaI + 1) % MISSOES.filter(m => m.quem === conversaCom).length; pintaConversa(); }; $('#conversa .bts').appendChild(o); } o.hidden = false; o.textContent = 'A outra missão'; }
+  if (ms.length > 1) { if (!o) { o = document.createElement('button'); o.id = 'b-outra'; o.className = 'bs'; o.onclick = () => { conversaI = (conversaI + 1) % MISSOES.filter(m => m.quem === conversaCom).length; pintaConversa(); }; $('#conversa .bts').appendChild(o); } o.hidden = false; o.textContent = ms.length > 2 ? 'Outra missão' : 'A outra missão'; }
   else if (o) o.hidden = true;
 }
 function aceita() {
@@ -1406,7 +1417,8 @@ window.__mao = {
   fim: () => acaba(),
   ficha: () => $('#f-ficha').src,
   // tudo que pode atravessar alguma coisa (pro teste-dentro.cjs)
-  rua: { empurra, quemEmpurro, carroPerto, entra: entraNoCarro, sai: saiDoCarro, devolve, get SOLTOS() { return SOLTOS; }, carroNoCarro, faz, acao: acaoAgora, poePessoa },
+  bateMissao: (c, f) => bateuMissao(c, f),
+  rua: { alvoCarro, objetivoCarro, rota, pontoRua, empurra, quemEmpurro, carroPerto, entra: entraNoCarro, sai: saiDoCarro, devolve, get SOLTOS() { return SOLTOS; }, carroNoCarro, faz, acao: acaoAgora, poePessoa },
   dentro: () => ({ mac3, CARRO, FIS, povo, carros, guardas, bandoM, CAMINHOS, camera, cena, cid, naAgua, baseChao, chaoEm, GR, MISSOES, QUEM, ARVORE_DADOS }),
   // quanto do céu na tela é nuvem fechada e quanto é aberto, a sombra de longe e a das nuvens (pros testes)
   ceu: () => { const w = ceu.rt.width, h = ceu.rt.height, a = new Uint16Array(w * h * 4); renderer.readRenderTargetPixels(ceu.rt, 0, 0, w, h, a); let f = 0, l = 0; for (let i = 3; i < a.length; i += 4) { if (a[i] < 0x34CD) f++; else if (a[i] > 0x3B33) l++; } const n = w * h; return { nuvem: f / n, aberto: l / n, sol: ceu.sol.toArray(), longe: NUVS.uni.uLongeT.value, manchas: NUVS.uni.uNuvS.value.w, solNaTela: pos.uni.uSolUv.value.toArray() }; },

@@ -82,7 +82,7 @@ function carroPerto() {
   for (const c of carros) {
     if (Math.abs(c.x - P.p.x) + Math.abs(c.z - P.p.z) > 7) continue;
     const d = longeDoCarro(c, P.p.x, P.p.z), emCima = d === 0 && P.p.y > (c.y || 0) + 0.5; if (!emCima && (P.p.y > (c.y || 0) + 1.2 || Math.abs(c.vel) > 7)) continue;
-    if (c.afunda > 0) continue;
+    if (c.afunda > 0 || c.travado) continue;
     if (d < md) { md = d; m = c; }
   }
   return m && { c: m, d: md };
@@ -103,11 +103,11 @@ function entraNoCarro(c) {
     S.alerta = Math.min(5, Math.max(S.alerta + 1.4, 2.2)); S.fatos.carros++;
     if (!SOLTOS.includes(c)) SOLTOS.push(c);
     // largou muito carro por aí: o mais antigo volta pro dono
-    if (SOLTOS.length > 4) { const v0 = SOLTOS.find(o => o !== c); if (v0) devolve(v0); }
+    if (SOLTOS.length > 4) { const v0 = SOLTOS.find(o => o !== c && !(S.missao && S.missao.carro === o)); if (v0) devolve(v0); }
   }
   c.mao = 'macaco'; c.tSolto = 0; S.carro = c;
   P.estado = 'volante'; P.esc = null; P.seq = 0; P.chao = true; P.tombo = 0; S.camCarro = 1; S.volante = 0;
-  Som.porta(); vibra(20); rotuloPulo(true);
+  Som.porta(); vibra(20); rotuloPulo(true); entrouMissao(c);
   if (!S.ensinouCarro) { S.ensinouCarro = true; toast(toqueOn ? 'O <b>direcional dirige</b>, o pular é o freio de mão.' : '<b>W acelera, S freia e dá ré, A e D viram.</b> Espaço é o freio de mão.', 4); }
 }
 function rotuloPulo(no) { const e = $('#t-pula span'); if (e) e.textContent = no ? 'freio' : 'pular'; }
@@ -131,7 +131,7 @@ function devolve(c, agora) {
     const s = lerp(c.a + 16, c.b - 16, Math.random()), dir = v & 1 ? 1 : -1, x = c.eixo === 'h' ? s : c.k * GR, z = c.eixo === 'h' ? c.k * GR : s;
     if (!agora && Math.hypot(x - camera.position.x, z - camera.position.z) < 80) continue;
     if (c.rua.some(o => !o.mao && Math.abs(o.s - s) < 15) || c.cruz.some(q => Math.abs(q.s - s) < 12) || SOLTOS.some(o => o !== c && Math.hypot(o.x - x, o.z - z) < 16)) continue;
-    Object.assign(c, { mao: undefined, s, dir, giro: 0, vel: 4, y: 0, rola: 0, inc: 0, dano: 0, afunda: 0, dtA: 0, choque: 0 }); poeCarro(c);
+    Object.assign(c, { mao: undefined, s, dir, giro: 0, vel: 4, y: 0, rola: 0, inc: 0, dano: 0, afunda: 0, dtA: 0, choque: 0, travado: false, pifou: false }); poeCarro(c);
     SOLTOS.splice(SOLTOS.indexOf(c), 1); return true;
   }
   return false;
@@ -167,7 +167,7 @@ function rodaCarro(c, dt, gas, volta, mao) {
   for (const o of carros) if (o !== c && Math.abs(o.x - c.x) + Math.abs(o.z - c.z) < 9) batida = Math.max(batida, carroNoCarro(c, o));
   for (const q of bandoM) { const d = longeDoCarro(c, q.x, q.z); if (d < 0.35 && Math.abs(q.y - c.y) < 1.4) { const dx = c.x - q.x, dz = c.z - q.z, k = (0.35 - d) / (Math.hypot(dx, dz) || 1); c.x += dx * k; c.z += dz * k; c.vx *= 0.5; c.vz *= 0.5; } }
   if (batida > 2.5) {
-    c.dano += Math.max(0, batida - 5) * 2.6; Som.batida(batida / 16);
+    c.dano += Math.max(0, batida - 5) * 2.6; Som.batida(batida / 16); if (c === S.carro) bateuMissao(c, batida);
     est.solta(c.x + c.fx * M[0], c.y + 0.6, c.z + c.fz * M[0], Math.round(6 + batida), { cor: ['#F5C02E', '#FFFFFF', '#FF8A3D'], espalha: 4, vida: 0.5, tam: 0.05, g: 9 }, S.tempoReal);
     if (c === S.carro) { treme = Math.max(treme, Math.min(0.45, batida * 0.03)); vibra(30); if (c.dano >= DIRIGE.pifa && !c.pifou) { c.pifou = true; toast('<b>O carro pifou.</b> Arruma outro.', 2.6); } }
   }
@@ -227,8 +227,8 @@ function passoSoltos(dt) {
     if (c.mao !== 'solto') continue;
     c.tSolto += dt;
     if (c.afunda > 0 || Math.hypot(c.vx, c.vz) > 0.03) rodaCarro(c, dt, 0, 0, false);
-    const d = Math.hypot(c.x - camera.position.x, c.z - camera.position.z), some = c.afunda > 3.5 || (d > 70 && c.tSolto > 6) || (c.tSolto > 90 && d > 40);
-    if (some && (c.vezD = (c.vezD || 0) + 1) % 30 === 0) devolve(c);
+    const d = Math.hypot(c.x - camera.position.x, c.z - camera.position.z), some = c.afunda > 3.5 || (d > 70 && c.tSolto > 6) || (c.travado && d > 45) || (c.tSolto > 90 && d > 40);
+    if (some && !(S.missao && S.missao.carro === c && !(c.afunda > 3.5)) && (c.vezD = (c.vezD || 0) + 1) % 30 === 0) devolve(c);
   }
 }
 // o trânsito enxerga o carro largado e o do macaco: a distância livre até ele, na faixa deste

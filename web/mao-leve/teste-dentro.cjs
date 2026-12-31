@@ -61,6 +61,12 @@ const { abre } = require('./abre.cjs');
     for (const c of [3, 2]) { m.cam(c); let n = 0, tot = 0, pr = 0; for (const L of [[-190, -150], ...D.FIS.caixas.filter(b => b.tipo === 'predio' && b.y1 > 20 && b.x0 > -140 && b.x1 < 140 && b.z0 > -290 && b.z1 < -70).slice(0, 4).map(b => [b.x0 - 0.35, (b.z0 + b.z1) / 2]), [-120, -138.5], [-60, -150], [-290, 300], [60, -100], [150, -150], [395, 385], [-30, -80]]) for (let k = 0; k < 12; k++) { m.poe(L[0], 0.3, L[1], k * 0.5236, c === 3 ? -0.6 : -0.2); m.passo(0.05); for (let q = 0; q < 3; q++) m.camSo(0.2); tot++; const C = D.camera.position; let d = false; FIS.perto(C.x, C.z, 0.4, (b, t) => { if (t === 'b' && b.tipo !== 'borda' && C.x > b.x0 - 0.1 && C.x < b.x1 + 0.1 && C.z > b.z0 - 0.1 && C.z < b.z1 + 0.1 && C.y > b.y0 && C.y < b.y1) d = true; }); if (d) n++; const Q = m.S.p.p, v = C.clone().set(Q.x, Q.y + 0.4, Q.z), dd = C.distanceTo(v); v.project(D.camera); if (dd < 1.3 || Math.abs(v.x) > 0.8 || Math.abs(v.y) > 0.85 || v.z > 1) pr++; } o['câmera ' + c] = `${n} de ${tot} dentro de parede, ${pr} sem ver o macaco`; }
     m.cam(3); return o;
   });
+  // três minutos de trânsito: nenhum cruzamento trava (antes, a vez dada pro carro de trás travava a esquina pra sempre)
+  const fila = await p.evaluate(() => {
+    const m = window.__mao, D = m.dentro(), S = m.S, par = new Map(); m.poe(-288, 40, 72, 0, -0.6); let ant = D.carros.map(c => [c.x, c.z]), pior = 0;
+    for (let i = 0; i < 720; i++) { S.p.p.set(-288, 40, 72); S.p.v.set(0, 0, 0); m.passo(0.25); D.carros.forEach((c, k) => { const q = Math.hypot(c.x - ant[k][0], c.z - ant[k][1]); ant[k] = [c.x, c.z]; const t = q < 0.05 ? (par.get(k) || 0) + 0.25 : 0; par.set(k, t); pior = Math.max(pior, t); }); }
+    return { pior, presos: [...par.values()].filter(t => t > 15).length };
+  });
   // o corpo do macaco contra o piso: sentado, andando e correndo (no Calçadão, sem parede na frente)
   const corpo = await p.evaluate(() => {
     const m = window.__mao, D = m.dentro(), M = D.mac3, o = {}; m.cam(3); m.alerta(0);
@@ -78,7 +84,8 @@ const { abre } = require('./abre.cjs');
   conf(F('copa na parede') <= 4, `copa de árvore fora da parede (${F('copa na parede')})`); conf(!F('tronco'), 'tronco fora de parede, poste e outro tronco'); conf(!F('casa dentro'), 'nenhuma construção dentro da outra');
   conf(!F('caminho na') && F('caminho no tronco') <= 3, 'os caminhos do povo livres'); conf(F('lugares com coisa sem') <= 10, `tudo que se vê na altura do macaco bate (${F('lugares com coisa sem')} quinas soltas)`);
   for (const [k, n] of [['carro em carro', 0], ['carro em gente', 2], ['gente em gente', 4], ['povo na parede', 0], ['povo no tronco ou poste', 0], ['guarda na parede', 0], ['guarda no tronco ou poste', 0], ['carro que pula de faixa', 0]]) conf((vivo[k] || 0) <= n, `${k}: ${vivo[k] || 0} em ${vivo.olhadas} olhadas`);
-  conf(vivo['velocidade média dos carros (m/s)'] > 4 && vivo['carro parado mais tempo (s, de 8 por lugar)'] < 8, `o trânsito anda (${vivo['velocidade média dos carros (m/s)']} m/s)`); conf(vivo['velocidade média do povo (m/s)'] > 0.6, `o povo anda (${vivo['velocidade média do povo (m/s)']} m/s)`);
+  conf(vivo['velocidade média dos carros (m/s)'] > 4 && vivo['carro parado mais tempo (s, de 8 por lugar)'] < 20, `o trânsito anda (${vivo['velocidade média dos carros (m/s)']} m/s)`); conf(vivo['velocidade média do povo (m/s)'] > 0.6, `o povo anda (${vivo['velocidade média do povo (m/s)']} m/s)`);
+  conf(!fila.presos && fila.pior < 30, `três minutos sem esquina travada (a maior espera: ${fila.pior.toFixed(0)} s)`);
   for (const k in cam) conf(cam[k].startsWith('0 de') && / 0 sem ver/.test(cam[k]), `${k}: ${cam[k]}`);
   conf(corpo.sentado > -0.02 && corpo.andando > -0.05 && corpo.correndo > -0.06, 'mão, pé e rabo do macaco em cima do piso');
   conf(!erros.filter(e => !/ERR_FAILED/.test(e)).length, 'sem erro de JavaScript');

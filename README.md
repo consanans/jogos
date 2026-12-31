@@ -60,6 +60,9 @@ Cada jogo web é uma página só, sem nada pra instalar.
   e aponta; derruba quem tá atrás; criança não) e **roubar carro** (o dono cai sentado, a guarda vem; W, S, A, D dirigem,
   Espaço é o freio de mão). O carro roubado sai do trilho do trânsito (`c.mao`), bate em parede e em carro, cai no lago, pifa
   de tanto apanhar e, largado longe da vista, volta pro dono (`devolve`). `teste-rua.cjs` confere tudo.
+  As missões de carro (`partes/missoes-carro.js`) são cinco: racha com arcos na rua, pastéis que quebram na batida, a noiva
+  atrasada, a picape amarela (vai inteira pro desmanche) e o boliche de cone. O GPS (`rota`) risca o caminho no mapinha.
+  `teste-volante.cjs` tem um piloto automático que dirige as cinco até o fim, no meio do trânsito, e confere o tempo.
   Computador é WASD e mouse, sem nada de toque na tela: apertou tecla ou mexeu o mouse, ele sai do modo celular (`ligaMesa`);
   encostou o dedo, o direcional volta (`ligaToque`). `teste-teclado.cjs` confere, até quando o navegador diz que é celular.
   Ninguém passa por dentro de nada: `teste-dentro.cjs` mede, na cidade andando, quem entra em quem (copa em parede, carro
