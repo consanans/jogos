@@ -1125,10 +1125,8 @@ function novoDia(eDemo) {
   // na entrada, já tem gente andando perto do Centro (a câmera voa por lá)
   if (eDemo) for (let i = 0; i < 12; i++) passoPovo(0.4);
 }
-function telaInicio() {
-  modo = 'inicio';
-  novoDia(true);
-  const d = S.dia, G2 = guardadoCache(), f = G2.feitas || {}, feitas = MISSOES.filter(m => f[m.id]).length;
+// como joga: o texto é do aparelho que a pessoa tá usando agora
+function textosInicio() {
   $('#i-como').innerHTML = toqueOn
     ? `<li><span class="n">1</span><span><b>Polegar esquerdo anda</b> (empurra até o fim pra correr). O direito arrasta pra girar a câmera.</span></li>
        <li><span class="n">2</span><span><b>Encosta numa parede andando</b> e o macaco sobe. A seta pula.</span></li>
@@ -1138,13 +1136,21 @@ function telaInicio() {
        <li><span class="n">2</span><span><b>Encosta numa parede andando</b> e o macaco sobe. Espaço pula.</span></li>
        <li><span class="n">3</span><span><b>O anel amarelo</b> mostra o galho, poste ou quina mais perto à frente. Segura o botão do mouse e o cipó agarra; solta no embalo pra voar.</span></li>
        <li><span class="n">4</span><span><b>Os ! são o bando:</b> cada lugar de Londrina tem missão (<kbd>E</kbd> fala). Passa raspando no povo pra pegar o que tiver na mão.</span></li>`;
+  $('#i-nota').textContent = toqueOn ? 'Tem som. Fica melhor com o celular deitado.' : 'Tem som. Clica na tela pra travar o mouse; Esc pausa, M abre o mapa, V troca a câmera (de cima, atrás, 1ª pessoa).';
+}
+function telaInicio() {
+  modo = 'inicio';
+  novoDia(true);
+  const d = S.dia, G2 = guardadoCache(), f = G2.feitas || {}, feitas = MISSOES.filter(m => f[m.id]).length;
+  textosInicio();
   $('#i-dia').innerHTML = `${DIAS[d.w][0].toUpperCase() + DIAS[d.w].slice(1)}, ${dd(d.d)}/${dd(d.m)}: o Dom Prego quer <b>${ITENS[S.pedido].pede}</b>.`;
   const hoje = G2.dia === chaveDia(d) ? G2.melhorDia : 0;
   $('#i-rec').textContent = `${feitas} de ${MISSOES.length} missões feitas.` + (hoje ? ` Teu melhor hoje: ${reais(hoje)}.` : G2.melhor ? ` O de sempre: ${reais(G2.melhor)}.` : '');
-  $('#i-nota').textContent = toqueOn ? 'Tem som. Fica melhor com o celular deitado.' : 'Tem som. Clica na tela pra travar o mouse; Esc pausa, M abre o mapa, V troca a câmera (de cima, atrás, 1ª pessoa).';
   mostra('inicio');
 }
+function soltaFoco() { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); try { window.focus(); } catch (e) { /* ok */ } }
 function comeca() {
+  soltaFoco();
   Som.liga();
   pedeSensor();   // no iPhone o sensor só liga com um toque da pessoa: o Bora, macaco é esse toque
   novoDia(false);
@@ -1156,7 +1162,7 @@ function comeca() {
   setTimeout(() => { if (modo === 'jogo') { const q = QUEM['Dom Prego']; fala(q.m, `Hoje eu quero ${ITENS[S.pedido].pede}. E tem missão pra você aqui comigo.`, 'bando', 3.6, 0.75); } }, 700);
   toast(toqueOn ? '<b>Polegar esquerdo anda</b>, o direito gira a câmera.' : '<b>WASD anda</b>, o mouse gira a câmera.', 3);
 }
-function volta() { modo = 'jogo'; mostra(null); Som.pausa(false); ult = performance.now(); travaMouse(); }
+function volta() { soltaFoco(); modo = 'jogo'; mostra(null); Som.pausa(false); ult = performance.now(); travaMouse(); }
 function pausa(p) {
   if (p && modo === 'jogo') {
     modo = 'pausa'; IN.cipo = false; Som.pausa(true);
@@ -1177,7 +1183,8 @@ function fechaMapa() { if (telaDeVolta === 'pausa') { modo = 'pausa'; mostra('pa
 function abreAjustes(de) {
   telaDeVolta = de; modo = 'ajustes'; mostra('ajustes');
   const seg = (id, v) => [...$(id).children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(v))));
-  seg('#a-cam', AJ.cam); seg('#a-blur', AJ.blur); seg('#a-qual', AJ.qual); seg('#a-toque', AJ.toque); seg('#a-bt', AJ.bt);
+  $('#a-bt').parentElement.hidden = !toqueOn;   // o tamanho dos botões só interessa pra quem tem botão na tela
+  seg('#a-cam', AJ.cam); seg('#a-blur', AJ.blur); seg('#a-qual', AJ.qual); seg('#a-bt', AJ.bt);
   $('#a-dist').value = AJ.dist; $('#a-dist-v').textContent = Math.round(AJ.dist) + ' m'; $('#a-dist-l').hidden = AJ.cam !== 3;
   $('#a-fov').value = AJ.fov; $('#a-fov-v').textContent = AJ.fov + '°';
   $('#a-sens').value = AJ.sens; $('#a-sens-v').textContent = AJ.sens.toFixed(2).replace('.', ',') + '×';
@@ -1264,8 +1271,7 @@ function telas() {
   $('#b-denovo').onclick = comeca; $('#b-salvar').onclick = salvaFicha; $('#b-copiar').onclick = copiaPlacar;
   const seg = (id, k, conv) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; AJ[k] = conv(b.dataset.v); [...$(id).children].forEach(x => x.setAttribute('aria-pressed', String(x === b))); if (k === 'qual') aplicaQualidade(); guardaAjustes(); });
   seg('#a-cam', 'cam', Number); seg('#a-blur', 'blur', Number); seg('#a-qual', 'qual', String);
-  seg('#a-toque', 'toque', String); seg('#a-bt', 'bt', Number);
-  $('#a-toque').addEventListener('click', () => { if (AJ.toque === 'sempre') ligaToque(); });
+  seg('#a-bt', 'bt', Number);
   $('#a-cam').addEventListener('click', () => { trocaCamera(AJ.cam); $('#a-dist-l').hidden = AJ.cam !== 3; });
   $('#a-dist').oninput = e => { AJ.dist = +e.target.value; $('#a-dist-v').textContent = Math.round(AJ.dist) + ' m'; };
   $('#a-fov').oninput = e => { AJ.fov = +e.target.value; $('#a-fov-v').textContent = AJ.fov + '°'; };

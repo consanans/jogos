@@ -15,7 +15,7 @@ const IN = { fx: 0, fz: 0, corre: false, pula: false, pulaSeg: false, cipo: fals
 
 // ---------- os ajustes, guardados no aparelho ----------
 // câmera: 3 = de cima (o padrão: o macaco visto de fora, de cima e de trás), 2 = atrás (mais baixa, com mira), 1 = primeira pessoa
-const AJ_PADRAO = { toque: 'auto', bt: 1, cam: 3, fov: 72, dist: matchMedia('(pointer: coarse)').matches ? 7 : 9, sens: 1, inv: false, bal: true, blur: 1, qual: 'auto' };
+const AJ_PADRAO = { bt: 1, cam: 3, fov: 72, dist: matchMedia('(pointer: coarse)').matches ? 7 : 9, sens: 1, inv: false, bal: true, blur: 1, qual: 'auto' };
 const PITCH = { 3: [-1.38, 0.85, -0.6], 2: [-1.0, 1.0, -0.22], 1: [-1.45, 1.45, -0.05] };   // limites do olhar e onde começa, por câmera
 let AJ = { ...AJ_PADRAO };
 function leAjustes() { try { AJ = { ...AJ_PADRAO, ...JSON.parse(localStorage.getItem('maoleve-ajustes2') || '{}') }; } catch (e) { AJ = { ...AJ_PADRAO }; } if (reduz && localStorage.getItem('maoleve-ajustes2') === null) AJ.blur = 0; }
@@ -810,7 +810,10 @@ function render(dt) {
 }
 
 // ---------- os controles ----------
-const TECLAS = new Set();
+const TECLAS = new Set(), TECLAS_ANDA = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'];
+let andavaTecla = false, ultToque = -1e9;
+// uns teclados não dizem a posição da tecla (code vazio): aí vale a letra
+const codigo = e => e.code || (/^[a-z]$/i.test(e.key) ? 'Key' + e.key.toUpperCase() : e.key === ' ' ? 'Space' : e.key || '');
 let travado = false, semTrava = false, arrasto = null, jaTravou = false, jaPediuTrava = false, camVira = null;
 function leOlhar(dt) {
   if (!S || S.demo || modo !== 'jogo') { IN.olhaX = IN.olhaY = 0; return; }
@@ -828,8 +831,10 @@ function leOlhar(dt) {
   const lim = PITCH[AJ.cam] || PITCH[3];
   P.pitch = clamp(P.pitch - (IN.olhaY - ky * 1.8 * dt * 60 * 0.0042) * AJ.sens * (AJ.inv ? -1 : 1), lim[0], lim[1]);
   IN.olhaX = IN.olhaY = 0;
-  // as teclas de andar
-  if (!toqueOn) {
+  // as teclas de andar: valem sempre, até com o direcional na tela
+  const temTecla = TECLAS_ANDA.some(k => TECLAS.has(k));
+  if (!toqueOn || temTecla || andavaTecla) {
+    andavaTecla = temTecla;
     IN.fz = (TECLAS.has('KeyW') ? 1 : 0) - (TECLAS.has('KeyS') ? 1 : 0);
     IN.fx = (TECLAS.has('KeyD') ? 1 : 0) - (TECLAS.has('KeyA') ? 1 : 0);
     IN.corre = TECLAS.has('ShiftLeft') || TECLAS.has('ShiftRight') ? false : true;   // o macaco corre por padrão; Shift anda devagar
@@ -841,20 +846,21 @@ function controles() {
   const naoE = e => e.target.closest && e.target.closest('button, a, input, .tela, #mini');
   // --- mouse e teclado ---
   addEventListener('keydown', e => {
-    if (e.target.closest && e.target.closest('input')) return;
-    if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) { if (e.code === 'Space') e.preventDefault(); return; }
-    TECLAS.add(e.code);
+    if (modo !== 'jogo' && e.target.closest && e.target.closest('input')) return;
+    const code = codigo(e); if (modo === 'jogo' && !e.metaKey && !e.ctrlKey && !e.altKey) ligaMesa(true);
+    if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(code)) { if (code === 'Space') e.preventDefault(); return; }
+    if (!e.metaKey) TECLAS.add(code);   // no Mac, tecla solta com o Cmd apertado não avisa que soltou
     if (modo === 'jogo') {
-      if (e.code === 'Space') { IN.pula = true; e.preventDefault(); }
-      if (e.code === 'KeyE' || e.code === 'Enter') { faz(); e.preventDefault(); }
-      if (e.code === 'KeyF' || e.code === 'KeyQ') IN.cipo = true;
-      if (e.code === 'KeyV') { trocaCamera(AJ.cam === 3 ? 2 : AJ.cam === 2 ? 1 : 3); toast(NOME_CAM[AJ.cam], 1.2); }
-      if (e.code === 'KeyM') abreMapa();
-      if (e.code === 'Escape' || e.code === 'KeyP') pausa(true);
-      if (e.code.startsWith('Arrow')) e.preventDefault();
-    } else if (e.code === 'Escape') voltaDaTela();
+      if (code === 'Space') { IN.pula = true; e.preventDefault(); }
+      if (code === 'KeyE' || code === 'Enter') { faz(); e.preventDefault(); }
+      if (code === 'KeyF' || code === 'KeyQ') IN.cipo = true;
+      if (code === 'KeyV') { trocaCamera(AJ.cam === 3 ? 2 : AJ.cam === 2 ? 1 : 3); toast(NOME_CAM[AJ.cam], 1.2); }
+      if (code === 'KeyM') abreMapa();
+      if (code === 'Escape' || code === 'KeyP') pausa(true);
+      if (code.startsWith('Arrow')) e.preventDefault();
+    } else if (code === 'Escape') voltaDaTela();
   });
-  addEventListener('keyup', e => { TECLAS.delete(e.code); if (e.code === 'KeyF' || e.code === 'KeyQ') IN.cipo = false; });
+  addEventListener('keyup', e => { const code = codigo(e); TECLAS.delete(code); if (code === 'KeyF' || code === 'KeyQ') IN.cipo = false; });
   addEventListener('blur', () => { TECLAS.clear(); IN.cipo = false; IN.fx = IN.fz = 0; });
   document.addEventListener('pointerlockchange', () => {
     travado = document.pointerLockElement === cv; if (travado) jaTravou = true;
@@ -864,16 +870,18 @@ function controles() {
   document.addEventListener('pointerlockerror', () => { if (jaTravou) return; semTrava = true; if (modo === 'jogo') toast('Arrasta com o mouse pra olhar. <b>F</b> segura o cipó.', 3.4); });
   const trava = travaMouse = () => { if (semTrava || toqueOn || travado || modo !== 'jogo') return; jaPediuTrava = true; try { const r = cv.requestPointerLock({ unadjustedMovement: false }); if (r && r.catch) r.catch(() => { if (!jaTravou) semTrava = true; }); } catch (e) { semTrava = true; } };
   app.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse') ligaMesa();
     if (naoE(e)) return;
     if (e.pointerType === 'touch') { ligaToque(); return toqueDown(e); }
     if (modo !== 'jogo') return;
     Som.liga();
-    if (!travado && !semTrava) { trava(); return; }
-    if (semTrava) { arrasto = { x: e.clientX, y: e.clientY, id: e.pointerId, b: e.button }; if (e.button === 2) IN.cipo = true; return; }
+    if (!travado && !semTrava && !toqueOn) { trava(); return; }
+    if (semTrava || toqueOn) { arrasto = { x: e.clientX, y: e.clientY, id: e.pointerId, b: e.button }; if (e.button === 2) IN.cipo = true; return; }
     if (e.button === 0 || e.button === 2) IN.cipo = true;
   });
   addEventListener('pointermove', e => {
-    if (e.pointerType === 'touch') return toqueMove(e);
+    if (e.pointerType === 'touch') { ultToque = performance.now(); return toqueMove(e); }
+    if (e.movementX || e.movementY) ligaMesa();
     if (modo !== 'jogo') return;
     if (travado) { IN.olhaX += e.movementX * 0.0022; IN.olhaY += e.movementY * 0.0022; }
     else if (arrasto && arrasto.id === e.pointerId && arrasto.b === 0) { IN.olhaX += (e.clientX - arrasto.x) * 0.0045; IN.olhaY += (e.clientY - arrasto.y) * 0.0045; arrasto.x = e.clientX; arrasto.y = e.clientY; }
@@ -890,7 +898,7 @@ function controles() {
   // --- os botões de toque ---
   const segura = (id, on, off) => {
     const b = $(id);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); ligaToque(); b.classList.add('on'); vibra(10); on(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } });
+    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); if (e.pointerType !== 'mouse') ligaToque(); b.classList.add('on'); vibra(10); on(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* ok */ } });
     const fim = e => { b.classList.remove('on'); off && off(); };
     b.addEventListener('pointerup', fim); b.addEventListener('pointercancel', fim); b.addEventListener('lostpointercapture', fim);
   };
@@ -909,10 +917,24 @@ function controles() {
 }
 // o direcional que nasce onde o polegar encosta (metade esquerda) e o arrasto que olha (o resto)
 const TQ = { stick: null, olhar: new Map() };
+// apertou tecla ou mexeu o mouse: é computador, sai do modo celular (encostou o dedo, volta). O navegador às vezes
+// jura que é celular num computador com tela de toque, e aí o jogo ficava preso no direcional, surdo pro teclado.
+function ligaMesa(tecla) {
+  if (!toqueOn || performance.now() - ultToque < 900) return;
+  const fone = /iPhone|iPad|Android/i.test(navigator.userAgent);
+  if (fone && !tecla) return;   // no celular de verdade, "mouse" é leitor de tela ou o navegador imitando: os botões ficam
+  toqueOn = false; TQ.stick = null; TQ.olhar.clear(); IN.fx = IN.fz = 0; IN.corre = false; IN.pulaSeg = false; IN.cipo = false;
+  if (celular && !fone) { celular = false; aplicaQualidade(); }
+  if (!GS.sensor) GS.manual = 0;
+  $('#toque').hidden = true; hudAnt = {}; aplicaGiro(); poeControles(); confereVira(); textosInicio();
+  if (modo === 'jogo') { toast('<b>WASD anda</b>, o mouse gira a câmera.', 2.4); if (tecla) travaMouse(); }
+}
 function ligaToque() {
+  ultToque = performance.now();
   if (toqueOn) return;
   toqueOn = true;
-  if (modo === 'jogo') { $('#toque').hidden = false; $('#dica').hidden = true; poeControles(); confereVira(); }
+  if (modo === 'jogo') { $('#toque').hidden = false; $('#dica').hidden = true; hudAnt = {}; poeControles(); confereVira(); }
+  textosInicio();
 }
 // onde o direcional descansa: no canto de baixo à esquerda, longe da borda do celular (a barra de gesto do sistema)
 function restoStick() {
@@ -1053,8 +1075,8 @@ async function inicia() {
     renderer.toneMapping = THREE.NoToneMapping;
     renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     ANISO = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    celular = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
-    if (celular || AJ.toque === 'sempre') toqueOn = true;
+    celular = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-hover: hover) and (any-pointer: fine)').matches);
+    if (celular) toqueOn = true;
     if (celular && !(typeof DeviceMotionEvent !== 'undefined' && DeviceMotionEvent.requestPermission)) pedeSensor();
     prI = celular ? 3 : 5; nivelAuto = celular ? 1 : 2;
     carregando('Esperando as letras…', 0.03);
