@@ -2,6 +2,8 @@
 let travaMouse = () => {};
 const RANK = [[0, 'Filhote curioso'], [150, 'Trombadinha do Calçadão'], [800, 'Mão Leve'], [2500, 'Terror de Londrina'], [5500, 'O prego mais procurado do Paraná']];
 const ENCOMENDAS = ['oculos', 'banana', 'chave', 'bone', 'sorvete', 'marmita', 'coxinha', 'pipoca', 'celular'];
+// o que fica alto demais pra pegar andando (pulando ou empurrando, dá)
+const ALTO = { oculos: 1, bone: 1 };
 const FALA_GUARDA = { ve: ['Pega esse macaco!', 'Ô bicho, para aí!', 'Desce daí, macaco!', 'De novo esse?'], pega: ['Peguei!', 'Isso aqui volta pro dono.', 'Agora você sossega.'], perdeu: ['Sumiu de novo.', 'Esse bicho é liso.'] };
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -26,7 +28,7 @@ const MISSOES = [
     fala: 'Macaco que não voa vira enfeite de praça. Passa pelas seis argolas aqui na mata, de cipó em cipó. Mira num galho e segura.',
     argolas: () => rotaCipo(V3(410, 9, 366), V3(-0.6, 0, -1), 6, { min: 7, max: 21 }) },
   { id: 'pedido', quem: 'Dom Prego', titulo: 'O pedido do dia', tipo: 'pedido', limite: 0,
-    fala: () => `Hoje eu quero ${ITENS[S.pedido].pede}. Arruma por aí, com qualquer um, e guarda no oco. Vale dobrado.` },
+    fala: () => `Hoje eu quero ${ITENS[S.pedido].pede}. Arruma por aí, com qualquer um, e guarda no oco. Vale dobrado.${ALTO[S.pedido] ? ' Fica na cabeça da pessoa: pula nela, ou empurra que ela cai sentada.' : ''}` },
   { id: 'travessia', quem: 'Faísca', titulo: 'Travessia do Igapó', tipo: 'argolas', limite: 80, semAgua: true,
     fala: 'Tá vendo os postes amarelos no meio do lago? É o caminho. Atravessa de cipó em cipó. Caiu na água, perdeu.',
     argolas: () => rotaBalizas() },
@@ -271,6 +273,7 @@ function passoPovo(dt) {
   for (const v of povo) {
     if (!v.ativo) continue;
     v.tEst -= dt; if (v.esperto > 0) v.esperto -= dt;
+    if (passoTombado(v, dt)) { v.y = lerp(v.y, v.cy !== undefined ? v.cy : v.y, 0.2); continue; }
     // longe demais: volta pro estoque (a não ser o alvo da missão)
     if (!v.alvo && Math.hypot(v.x - px, v.z - pz) > 115) { v.ativo = false; v.g.visible = false; continue; }
     if (v.estado === 'bravo') { if (v.tEst <= 0) { v.estado = 'aponta'; v.tEst = 1.6; } continue; }
@@ -339,9 +342,10 @@ function posePovo(t) {
     }
     const olha = v.estado === 'bravo' || v.estado === 'aponta';
     const alvoR = olha ? Math.atan2(S.p.p.x - v.x, S.p.p.z - v.z) : v.rumo;
-    let dr = alvoR - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * 0.15;
+    const tomb = noChao(v); let dr = alvoR - g.rotation.y; dr = Math.atan2(Math.sin(dr), Math.cos(dr)); g.rotation.y += dr * (tomb ? 0.35 : 0.15);
+    if (!tomb && v.qd !== undefined) { v.qd = undefined; endireita(g); }
     posePessoa(g, { estado: v.estado, temItem: v.temItem && v.esperto <= 0, vel: v.vel, fase: v.fase }, t);
-    g.position.y += v.y;
+    if (tomb) poseTombado(g, v, t); else g.position.y += v.y;
     if (v.temItem && v.esperto > 0) { const bd = g.userData.bracos[1]; bd.a.rotation.set(-0.3, 0, 0.9); bd.b.rotation.set(-2.2, 0, 0); }
     if (v.temItem && v.esperto <= 0 && g.userData.item) { g.updateMatrixWorld(true); g.userData.item.getWorldPosition(vw); v.ix = vw.x; v.iy = vw.y; v.iz = vw.z; }
     else v.iy = -99;
@@ -352,7 +356,7 @@ function posePovo(t) {
 let avisoPeso = 0;
 function confereRoubos() {
   const P = S.p;
-  if (P.preso > 0) return;
+  if (P.preso > 0 || S.carro) return;
   const cx = P.p.x, cy = P.p.y + CENTRO, cz = P.p.z;
   for (const v of povo) {
     if (!v.ativo || !v.temItem || v.esperto > 0 || v.iy < -50) continue;
@@ -372,7 +376,7 @@ function rouba(v) {
   flutua(v.ix, v.iy + 0.3, v.iz, '+' + reais(it.valor));
   est.solta(v.ix, v.iy, v.iz, 14, { cor: ['#F5C02E', '#FFFFFF', '#FF8FB8'], espalha: 2, vida: 0.7, tam: 0.06, g: 6 }, S.tempoReal);
   const f = v.T.falas; fala(v.g, f[(Math.random() * f.length) | 0], '', 2.6, v.T.alt + 0.35); Som.fala(v.voz, 4, true);
-  v.estado = 'bravo'; v.tEst = 1.1;
+  if (!noChao(v)) { v.estado = 'bravo'; v.tEst = 1.1; }
   S.alerta = Math.min(5, S.alerta + 0.75 + (it.valor >= 400 ? 0.9 : 0));
   for (const o of povo) if (o.ativo && o !== v && Math.hypot(o.x - v.x, o.z - v.z) < 9) o.esperto = 10;
   if (k === 'selfie') S.fatos.selfie = true;
@@ -425,6 +429,7 @@ function passoGuardas(dt) {
     if (g.pegou > 0) { g.pegou -= dt; if (g.pegou <= 0) { g.estado = 'vai'; g.tVai = 8; } continue; }
     if (g.mira > 0) { g.mira -= dt; g.rumo = Math.atan2(dx, dz); if (g.mira <= 0) jogaRede(g, pc, dh); continue; }
     if (S.alerta < 0.35) { g.estado = 'vai'; g.tVai = 9; if (g.falaCd <= 0) fala(g.g, FALA_GUARDA.perdeu[i % 2], 'guarda', 2.2, 2.1); continue; }
+    if (S.carro && dh > 75) { POOLS.guarda.solta(g.g); guardas.splice(i, 1); S.guardaCd = Math.min(S.guardaCd, 0.8); continue; }
     // corre atrás pelo chão (não sobe em nada); travou num prédio, contorna por uns segundos
     let ax = dx / (dh || 1), az = dz / (dh || 1);
     if (g.desvio > 0) { g.desvio -= dt; const s = g.lado; [ax, az] = [ax * 0.3 - az * s, az * 0.3 + ax * s]; const L2 = Math.hypot(ax, az); ax /= L2; az /= L2; }
@@ -477,8 +482,10 @@ function anda(g, ax, az, vel, dt) {
 }
 function chamaGuarda() {
   const P = S.p;
+  const vC = S.carro ? Math.hypot(P.v.x, P.v.z) : 0, frente = Math.atan2(P.v.z, P.v.x);
   for (let k = 0; k < 24; k++) {
-    const a = Math.random() * TAU, d = 38 + Math.random() * 16, x = P.p.x + Math.cos(a) * d, z = P.p.z + Math.sin(a) * d;
+    // de carro ele foge de qualquer um a pé: a guarda fecha a rua mais pra frente
+    const a = vC > 6 ? frente + (Math.random() - 0.5) * 0.7 : Math.random() * TAU, d = (vC > 6 ? 12 : 0) + 38 + Math.random() * 16, x = P.p.x + Math.cos(a) * d, z = P.p.z + Math.sin(a) * d;
     if (Math.abs(x) > MAPA - 6 || Math.abs(z) > MAPA - 6 || naAgua(x, z)) continue;
     let dentro = false; FIS.perto(x, z, 0.4, (o, t) => { if (t === 'b' && o.y1 > 0.6 && x > o.x0 - 0.4 && x < o.x1 + 0.4 && z > o.z0 - 0.4 && z < o.z1 + 0.4) dentro = true; });
     if (dentro) continue;
@@ -502,6 +509,7 @@ function jogaRede(g, pc, dh) {
 function pego(n) {
   const P = S.p;
   if (P.estado === 'cipo') larga(true);
+  if (S.carro) saiDoCarro(true);
   P.preso = 2.6; P.estado = 'ar'; P.esc = null; P.v.multiplyScalar(0.2);
   const v = P.carga.reduce((s, c) => s + c.valor, 0);
   if (v) { S.perdido += v; flutua(P.p.x, P.p.y + 1, P.p.z, '-' + reais(v), true); }
@@ -587,7 +595,7 @@ function montaCarros() {
     poeCarro(c);
   }
 }
-const mxC = new THREE.Matrix4(), qC = new THREE.Quaternion(), pC = V0(), sC = new THREE.Vector3(1, 1, 1);
+const eC = new THREE.Euler(), mxC = new THREE.Matrix4(), qC = new THREE.Quaternion(), pC = V0(), sC = new THREE.Vector3(1, 1, 1);
 // onde o carro tá e pra onde aponta. No fim da rua ele faz o retorno: meia-volta num arco, de uma mão pra outra
 function poeCarro(c) {
   const h = c.eixo === 'h', m = h ? 1 : -1, F = 2.4;
@@ -602,7 +610,7 @@ function tetoCarro(x, z, y) {
   for (const c of carros) {
     const rx = x - c.x, rz = z - c.z; if (rx * rx + rz * rz > 9) continue;
     const f = rx * c.fx + rz * c.fz, l = rx * c.fz - rz * c.fx, M = CARRO.meia[c.mod]; if (Math.abs(f) > M[0] || Math.abs(l) > M[1]) continue;
-    const t = CARRO.perfil[c.mod][clamp(Math.floor((f / M[0] + 1) * 8), 0, 15)]; if (t <= y + 0.35 && t > h) h = t;
+    if (c.afunda > 0) continue; const t = (c.y || 0) + CARRO.perfil[c.mod][clamp(Math.floor((f / M[0] + 1) * 8), 0, 15)]; if (t <= y + 0.35 && t > h) h = t;
   }
   return h;
 }
@@ -612,6 +620,7 @@ function passoCarros(dtP) {
   vezCarros = (vezCarros + 1) % 8;
   const ate = d => Math.sqrt(2 * A * Math.max(0, d));   // a velocidade de quem ainda consegue parar em d metros
   for (let i = 0; i < carros.length; i++) {
+    if (carros[i].mao) continue;   // esse não é mais do trânsito (partes/rua.js)
     const c = carros[i], longe = Math.abs(c.x - px) + Math.abs(c.z - pz);
     // perto do macaco, 60 vezes por segundo; longe, 15 (um pouco dos carros a cada passo): ninguém vê a diferença
     if (longe < 150 ? (vezCarros & 1) !== (i & 1) : vezCarros !== (i & 7)) { c.dtA = (c.dtA || 0) + dtP; continue; }
@@ -621,6 +630,7 @@ function passoCarros(dtP) {
     else {
       // o da frente na mesma mão, e quem tá fazendo o retorno
       for (const o of c.rua) {
+        if (o.mao) continue;
         const d = (o.s - c.s) * c.dir, M = CARRO.meia[o.mod];
         if (d > 0 && (o.dir === c.dir || o.giro > 0)) quer = Math.min(quer, ate(d - Mc[0] - M[0] - (o.giro > 0 ? 3.4 : 1.6)));
       }
@@ -636,14 +646,17 @@ function passoCarros(dtP) {
       // o retorno, doze metros antes do fim da rua, se a outra mão tá livre
       const fim = c.dir > 0 ? c.b - CARRO.volta : c.a + CARRO.volta, d = (fim - c.s) * c.dir;
       if (d < 0.4) {
-        const livre = !c.rua.some(o => (o.giro > 0 ? Math.abs(o.s - c.s) < 16 : o.dir !== c.dir && Math.abs(o.s - c.s) < 11));
+        const livre = !c.rua.some(o => !o.mao && (o.giro > 0 ? Math.abs(o.s - c.s) < 16 : o.dir !== c.dir && Math.abs(o.s - c.s) < 11));
         if (livre) c.giro = 1e-4; else quer = 0;
       } else quer = Math.min(quer, Math.max(3, ate(d)));
     }
+    // carro largado ou do macaco na frente, e quem acabou de levar uma batida: para
+    if (SOLTOS.length && longe < 150) { const d = carroNaFrente(c, Mc); if (d < 99) { quer = Math.min(quer, ate(d - 1.3)); if (d < 5 && c.vel > 3) Som.buzina(); } }
+    if (c.choque > 0) { c.choque -= dt; quer = 0; }
     // gente, guarda ou macaco na frente: freia
     const freia = (x, y, z) => { const rx = x - c.x, rz = z - c.z, f = rx * c.fx + rz * c.fz, l = Math.abs(rx * c.fz - rz * c.fx); if (f > 0 && f < 14 && l < Mc[1] + 0.6 && y < 1.2) { quer = Math.min(quer, ate(f - Mc[0] - 0.9)); return f; } return 99; };
     if (!S.demo) {
-      const f = freia(P.p.x, P.p.y, P.p.z); if (f < 7 && c.vel > 2) Som.buzina();
+      const f = S.carro ? 99 : freia(P.p.x, P.p.y, P.p.z); if (f < 7 && c.vel > 2) Som.buzina();
       if (longe < 150) for (const g of guardas) freia(g.p.x, g.p.y, g.p.z);
       if (longe < 150) for (const v of povo) if (v.ativo && Math.abs(v.x - c.x) + Math.abs(v.z - c.z) < 20) freia(v.x, v.y, v.z);
     }
@@ -656,23 +669,13 @@ function passoCarros(dtP) {
       for (const g of guardas) if (Math.abs(g.p.x - c.x) + Math.abs(g.p.z - c.z) < 4.5) empurraDoCarro(g.p, 0.34);
       for (const v of povo) if (v.ativo && Math.abs(v.x - c.x) + Math.abs(v.z - c.z) < 4.5) { andaQ.p.set(v.x, v.y, v.z); if (empurraDoCarro(andaQ.p, 0.3)) { v.x = andaQ.p.x; v.z = andaQ.p.z; } }
     }
-    if (!S.demo && longe < 12) {
-      const rx = P.p.x - c.x, rz = P.p.z - c.z, f = rx * c.fx + rz * c.fz, l = rx * c.fz - rz * c.fx, T = CARRO.perfil[c.mod];
-      if (Math.abs(f) < Mc[0] + R && Math.abs(l) < Mc[1] + R) {
-        const alt = T[clamp(Math.floor((f / Mc[0] + 1) * 8), 0, 15)];
-        if (P.p.y >= alt - 0.36) { if (P.chao && P.p.y < alt + 0.1) { P.p.x += c.fx * c.vel * dt; P.p.z += c.fz * c.vel * dt; } }   // em cima do carro: vai junto
-        else if (c.vel > 3 && f > 0 && P.preso <= 0 && P.inv <= 0) {
-          // bateu: o macaco voa (de leve, que é desenho)
-          if (P.estado === 'cipo') larga(true); const s = l > 0 ? 1 : -1;
-          P.v.set(c.fx * c.vel * 0.8 + c.fz * s * 3, 6.5, c.fz * c.vel * 0.8 - c.fx * s * 3); P.estado = 'ar'; P.chao = false; P.p.y += 0.2; tombo(); P.inv = 1; S.fatos.atropelos++;
-        } else if (P.preso <= 0) empurraDoCarro(P.p, R);
-      }
-    }
+    if (!S.demo && longe < 12) macacoNoCarro(c, dt);
   }
+  if (!S.demo && !S.carro) for (const c of SOLTOS) if (Math.abs(c.x - P.p.x) + Math.abs(c.z - P.p.z) < 12) macacoNoCarro(c, dtP);
 }
 function desenhaCarros() {
   carros.forEach((c, i) => {
-    qC.setFromAxisAngle(EIXO_Y, c.ang); pC.set(c.x, 0, c.z); mxC.compose(pC, qC, sC);
+    if (c.mao) qC.setFromEuler(eC.set(c.inc || 0, c.ang, c.rola || 0, 'YXZ')); else qC.setFromAxisAngle(EIXO_Y, c.ang); pC.set(c.x, c.y || 0, c.z); mxC.compose(pC, qC, sC);
     const M = CARRO.modelos[c.mod]; M.oL.setMatrixAt(c.slot, mxC); M.oR.setMatrixAt(c.slot, mxC);
   });
   for (const M of CARRO.modelos) { M.oL.instanceMatrix.needsUpdate = true; M.oR.instanceMatrix.needsUpdate = true; }
@@ -869,13 +872,17 @@ function desenhaMundo(t, dt) {
 // ---------- o que dá pra fazer aqui (o E no teclado, o botão amarelo no celular) ----------
 function acaoAgora() {
   const P = S.p;
-  if (P.preso > 0) return null;
+  if (P.preso > 0 || S.demo) return null;
+  if (S.carro) return { txt: 'Sair do carro', fn: () => saiDoCarro() };
   for (const q of bandoM) {
     if (Math.hypot(P.p.x - q.x, P.p.z - q.z) < 3.4 && Math.abs(P.p.y - q.y) < 3) {
       if (S.missao && S.missao.d.quem === q.nome) return null;
       return { txt: `Falar com ${q.nome}`, fn: () => abreConversa(q.nome) };
     }
   }
+  const cr = carroPerto(), v = quemEmpurro();
+  if (cr && (!v || cr.d < 0.35 || cr.d < Math.hypot(v.x - P.p.x, v.z - P.p.z) - 0.4)) return { txt: cr.c.mao ? 'Pegar o carro' : 'Roubar o carro', fn: () => entraNoCarro(cr.c) };
+  if (v) return { txt: `Empurrar ${v.T.nome}`, fn: () => empurra(v) };
   return null;
 }
 function faz() { const a = acaoAgora(); if (a) a.fn(); }
@@ -1115,10 +1122,11 @@ function novoDia(eDemo) {
   const G2 = guardadoCache();
   const tempoReal = S ? S.tempoReal || 0 : 0;
   // começa no pé do ipê do oco, olhando pra cidade
+  devolveTodos();
   S = {
     tempoReal, demo: eDemo, dia, t: 0, fim: false, sino: false, pedido: ENCOMENDAS[(r() * ENCOMENDAS.length) | 0],
     p: novoMacaco(407.5, 0.02, 378, 0.68), total: 0, oco: [], perdido: 0, alerta: 0, missao: null, feitasHoje: new Set(),
-    fatos: { tchibuns: 0, presos: 0, cipos: 0, roubos: 0, selfie: false, missoes: 0, atropelos: 0 }, spawnCd: 0, guardaCd: 0,
+    fatos: { tchibuns: 0, presos: 0, cipos: 0, roubos: 0, selfie: false, missoes: 0, atropelos: 0, empurroes: 0, domino: 0, carros: 0 }, spawnCd: 0, guardaCd: 0,
   };
   S.pedidoFeito = !!(G2.feitas && G2.feitas.pedido && G2.feitas.pedido.dia === chaveDia(dia)); S.pedidoAvisado = S.pedidoFeito;
   lugarAgora = lugarMostrado = null;
@@ -1131,11 +1139,11 @@ function textosInicio() {
     ? `<li><span class="n">1</span><span><b>Polegar esquerdo anda</b> (empurra até o fim pra correr). O direito arrasta pra girar a câmera.</span></li>
        <li><span class="n">2</span><span><b>Encosta numa parede andando</b> e o macaco sobe. A seta pula.</span></li>
        <li><span class="n">3</span><span><b>O anel amarelo</b> mostra o galho, poste ou quina mais perto à frente. Segura o botão do <b>cipó</b> e ele agarra; solta no embalo pra voar.</span></li>
-       <li><span class="n">4</span><span><b>Os ! são o bando:</b> cada lugar de Londrina tem missão. Passa raspando no povo pra pegar o que tiver na mão.</span></li>`
+       <li><span class="n">4</span><span><b>Os ! são o bando:</b> cada lugar de Londrina tem missão. Passa raspando no povo pra pegar o que tiver na mão. <b>O botão amarelo</b> fala, empurra e rouba carro.</span></li>`
     : `<li><span class="n">1</span><span><b>WASD anda</b> (o macaco corre; Shift vai devagar) e o <b>mouse gira a câmera</b>. A rodinha aproxima.</span></li>
        <li><span class="n">2</span><span><b>Encosta numa parede andando</b> e o macaco sobe. Espaço pula.</span></li>
        <li><span class="n">3</span><span><b>O anel amarelo</b> mostra o galho, poste ou quina mais perto à frente. Segura o botão do mouse e o cipó agarra; solta no embalo pra voar.</span></li>
-       <li><span class="n">4</span><span><b>Os ! são o bando:</b> cada lugar de Londrina tem missão (<kbd>E</kbd> fala). Passa raspando no povo pra pegar o que tiver na mão.</span></li>`;
+       <li><span class="n">4</span><span><b>Os ! são o bando:</b> cada lugar de Londrina tem missão. Passa raspando no povo pra pegar o que tiver na mão. <kbd>E</kbd> <b>fala, empurra e rouba carro</b>.</span></li>`;
   $('#i-nota').textContent = toqueOn ? 'Tem som. Fica melhor com o celular deitado.' : 'Tem som. Clica na tela pra travar o mouse; Esc pausa, M abre o mapa, V troca a câmera (de cima, atrás, 1ª pessoa).';
 }
 function telaInicio() {
@@ -1253,6 +1261,8 @@ function mostraFim() {
   if (S.pedidoFeito) ext.push(`Entregou o pedido do Dom Prego (${ITENS[S.pedido].nome}).`);
   if (S.p.maxSeq >= 4) ext.push(`Maior sequência: ${S.p.maxSeq} cipós sem pôr o pé no chão.`);
   if (S.perdido) ext.push(`Perdeu ${reais(S.perdido)} pra guarda e pro lago.`);
+  if (S.fatos.empurroes) ext.push(`Empurrou ${S.fatos.empurroes} ${S.fatos.empurroes > 1 ? 'pessoas' : 'pessoa'}.`);
+  if (S.fatos.carros) ext.push(`Pegou ${S.fatos.carros} ${S.fatos.carros > 1 ? 'carros' : 'carro'} sem pedir.`);
   if (novo) ext.push('Teu melhor de hoje!');
   $('#f-extra').textContent = ext.join(' ');
   mostra('fim');
@@ -1396,6 +1406,7 @@ window.__mao = {
   fim: () => acaba(),
   ficha: () => $('#f-ficha').src,
   // tudo que pode atravessar alguma coisa (pro teste-dentro.cjs)
+  rua: { empurra, quemEmpurro, carroPerto, entra: entraNoCarro, sai: saiDoCarro, devolve, get SOLTOS() { return SOLTOS; }, carroNoCarro, faz, acao: acaoAgora, poePessoa },
   dentro: () => ({ mac3, CARRO, FIS, povo, carros, guardas, bandoM, CAMINHOS, camera, cena, cid, naAgua, baseChao, chaoEm, GR, MISSOES, QUEM, ARVORE_DADOS }),
   // quanto do céu na tela é nuvem fechada e quanto é aberto, a sombra de longe e a das nuvens (pros testes)
   ceu: () => { const w = ceu.rt.width, h = ceu.rt.height, a = new Uint16Array(w * h * 4); renderer.readRenderTargetPixels(ceu.rt, 0, 0, w, h, a); let f = 0, l = 0; for (let i = 3; i < a.length; i += 4) { if (a[i] < 0x34CD) f++; else if (a[i] > 0x3B33) l++; } const n = w * h; return { nuvem: f / n, aberto: l / n, sol: ceu.sol.toArray(), longe: NUVS.uni.uLongeT.value, manchas: NUVS.uni.uNuvS.value.w, solNaTela: pos.uni.uSolUv.value.toArray() }; },

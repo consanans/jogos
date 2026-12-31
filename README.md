@@ -56,6 +56,10 @@ Cada jogo web é uma página só, sem nada pra instalar.
   O povo também: `blender/gente.py` (usa as mesmas ferramentas do macaco.py) faz tronco de homem, de mulher e de
   barrigudo, cabeça de cabelo curto e comprido, braço, antebraço, mão, coxa, canela e sapato, medidos pra 1,70 m, e
   grava `partes/gente-dados.js`. Cada pessoa escala pela altura e pinta pele, camisa, calça, cabelo e sapato. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
+  Na rua (`partes/rua.js`), pelo mesmo botão (E, ou o amarelo no celular): **empurrar gente** (cambaleia, cai sentada, levanta
+  e aponta; derruba quem tá atrás; criança não) e **roubar carro** (o dono cai sentado, a guarda vem; W, S, A, D dirigem,
+  Espaço é o freio de mão). O carro roubado sai do trilho do trânsito (`c.mao`), bate em parede e em carro, cai no lago, pifa
+  de tanto apanhar e, largado longe da vista, volta pro dono (`devolve`). `teste-rua.cjs` confere tudo.
   Computador é WASD e mouse, sem nada de toque na tela: apertou tecla ou mexeu o mouse, ele sai do modo celular (`ligaMesa`);
   encostou o dedo, o direcional volta (`ligaToque`). `teste-teclado.cjs` confere, até quando o navegador diz que é celular.
   Ninguém passa por dentro de nada: `teste-dentro.cjs` mede, na cidade andando, quem entra em quem (copa em parede, carro

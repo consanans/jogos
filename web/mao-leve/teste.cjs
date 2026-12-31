@@ -156,6 +156,8 @@ async function roda(tela) {
     const m = window.__mao, S = m.S, k = S.pedido, tp = Object.keys(window.__maoTipos).find(t => window.__maoTipos[t].item === k);
     m.poe(-150, 0.3, -146, -Math.PI / 2, -0.6); m.passo(0.2); m.pessoa(tp, -148.3, -146); m.quadro();
     m.entrada({ fz: 1 }); for (let i = 0; i < 90 && !S.p.carga.length; i++) { m.passo(1 / 60); m.quadro(); } m.entrada({ fz: 0 });
+    // óculos e boné ficam na cabeça, altos demais pra quem passa andando: empurra, a pessoa senta e aí dá
+    if (!S.p.carga.length) { const v = m.dentro().povo.find(q => q.ativo && q.tp === tp); m.poe(v.x - 1.3, 0.3, v.z, -Math.PI / 2, -0.6); m.passo(0.1); m.rua.faz(); m.passo(0.4); for (let i = 0; i < 100 && !S.p.carga.length; i++) { S.p.yaw = Math.atan2(S.p.p.x - v.x, S.p.p.z - v.z); m.entrada({ fz: 1 }); m.passo(1 / 60); m.quadro(); } m.entrada({ fz: 0 }); }
     m.alerta(0); m.poe(410, 1.8, 371.8, Math.PI, -0.6); m.passo(0.4);
     return S.pedidoFeito;
   });

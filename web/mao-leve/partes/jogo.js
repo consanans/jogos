@@ -98,6 +98,8 @@ function passoMacaco(dt) {
   const P = S.p, mv = movimento();
   P.cdEsc = Math.max(0, P.cdEsc - dt); P.inv = Math.max(0, P.inv - dt); P.pega = Math.max(0, P.pega - dt);
   P.coyote = Math.max(0, P.coyote - dt); P.bufPulo = Math.max(0, P.bufPulo - dt);
+  if (S.carro) return passoVolante(dt);
+  P.empurra = Math.max(0, (P.empurra || 0) - dt);
   if (IN.pula) { P.bufPulo = 0.14; IN.pula = false; }
   const wk = 1 - P.peso / PESO_MAX * 0.42;
   if (P.preso > 0) {
@@ -292,6 +294,7 @@ function miraCipo() {
 }
 function agarra(a) {
   const P = S.p;
+  if (S.carro) { const vx = S.carro.vx, vz = S.carro.vz, x = S.carro.x, z = S.carro.z, y = S.carro.y; saiDoCarro(true); P.p.set(x, y + 1.7, z); P.v.set(vx, 1.5, vz); }   // agarrou o cipó dirigindo: sai pela janela no embalo
   centro.copy(P.p); centro.y += CENTRO;
   const A = new THREE.Vector3(a.x, a.y, a.z), d = centro.distanceTo(A);
   // a corda nunca é comprida a ponto de arrastar no chão (ou molhar no lago) no fundo do balanço: ela recolhe sozinha
@@ -345,8 +348,9 @@ function camera3(dt) {
   const alvoY = P.p.y + OLHO;
   P.olhoY = Math.abs(alvoY - P.olhoY) > 1.2 ? alvoY : lerp(P.olhoY, alvoY, 1 - Math.exp(-dt * 22));
   olho.set(P.p.x, P.olhoY, P.p.z);
+  if (S.carro) olho.y = S.carro.y + 1.85;
   const hs = Math.hypot(P.v.x, P.v.z);
-  if (AJ.bal && P.chao && hs > 0.5 && !reduz) olho.y += Math.abs(Math.sin(P.fase)) * 0.045 * Math.min(1, hs / CORRE) - 0.02;
+  if (AJ.bal && P.chao && !S.carro && hs > 0.5 && !reduz) olho.y += Math.abs(Math.sin(P.fase)) * 0.045 * Math.min(1, hs / CORRE) - 0.02;
   if (P.estado === 'escala' && P.esc) { olho.x += P.esc.nx * 0.12; olho.z += P.esc.nz * 0.12; }
   // inclina de leve nas curvas do cipó
   const dir = Math.cos(P.yaw), dsn = Math.sin(P.yaw);
@@ -364,7 +368,7 @@ function camera3(dt) {
     // e daí em diante só inclina pra cima, como no GTA; o macaco fica embaixo na tela e o céu aparece
     const deCima = AJ.cam === 3, pBaixo = deCima ? -0.22 : -0.08, sobe = clamp((P.pitch - pBaixo) / 0.9, 0, 1);
     frenteDe(P.yaw, Math.min(P.pitch, pBaixo), fwd);
-    const dist = ((deCima ? AJ.dist : 3.4) + clamp(sp * (deCima ? 0.08 : 0.04), 0, deCima ? 3 : 1.2)) * (1 - sobe * 0.35);
+    const dist = ((deCima ? AJ.dist + (S.carro ? 3 : 0) : S.carro ? 6.2 : 3.4) + clamp(sp * (deCima ? 0.08 : 0.04), 0, deCima ? 3 : 1.2)) * (1 - sobe * 0.35);
     // a câmera nunca entra em parede. A de cima, com prédio atrás do macaco, sobe por cima dele (inclina mais pra baixo)
     // até achar um vão; a de trás chega mais perto. As duas voltam macias pro lugar.
     const caixas = CAM.caixas; caixas.length = 0;
@@ -480,8 +484,8 @@ function poseMacaco3(dt, t) {
   mac3.visible = AJ.cam !== 1 && !S.demo && camera.position.distanceTo(tmp3.set(P.p.x, P.p.y + 0.5, P.p.z)) > 0.75 && !(P.inv > 0 && Math.floor(P.inv * 10) % 2 === 0);
   if (!mac3.visible) return;
   const lerpR = (o, x, y, z, k = 0.35) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.y += (y - o.rotation.y) * k; o.rotation.z += (z - o.rotation.z) * k; };
-  const hs = Math.hypot(P.v.x, P.v.z);
-  const rumo = hs > 0.6 && P.estado !== 'escala' ? Math.atan2(P.v.x, P.v.z) : P.estado === 'escala' && P.esc ? Math.atan2(-P.esc.nx, -P.esc.nz) : P.rumo;
+  const hs = S.carro ? 0 : Math.hypot(P.v.x, P.v.z), emp = P.empurra > 0;
+  const rumo = emp ? P.rumo : hs > 0.6 && P.estado !== 'escala' ? Math.atan2(P.v.x, P.v.z) : P.estado === 'escala' && P.esc ? Math.atan2(-P.esc.nx, -P.esc.nz) : P.rumo;
   let up = EIXO_Y, rx = 0;
   if (P.estado === 'cipo' && P.cipo) { up = vM1.subVectors(P.cipo.A, vM3.set(P.p.x, P.p.y + 0.5, P.p.z)).normalize(); }
   // a orientação: o "pra cima" do corpo (a corda, no cipó) e o "pra frente" (o rumo)
@@ -490,12 +494,24 @@ function poseMacaco3(dt, t) {
   mM.makeBasis(dirX, up, vM2); qM.setFromRotationMatrix(mM);
   mac3.quaternion.slerp(qM, 1 - Math.exp(-dt * 12));
   mac3.position.set(P.p.x, P.p.y + 0.5, P.p.z);
+  // no volante: meio corpo pra fora da janela do motorista (a esquerda), a mão no teto
+  if (S.carro) { const c2 = S.carro, l2 = CARRO.meia[c2.mod][1] - 0.27, a2 = DIRIGE.banco[c2.mod]; mac3.position.set(c2.x + c2.fz * l2 + c2.fx * a2, c2.y + DIRIGE.janela[c2.mod], c2.z - c2.fx * l2 + c2.fz * a2); }
   // na parede, o corpo fica um palmo pra fora (a mão e o pé encostam, não entram); correndo, um dedo mais alto
   if (P.estado === 'escala' && P.esc) { const kf = P.esc.t === 'c' ? -0.03 : 0.11; mac3.position.x += P.esc.nx * kf; mac3.position.z += P.esc.nz * kf; }
   else if (P.chao && hs > 0.5) mac3.position.y += 0.05;
   const c = Math.sin(P.fase * 2);
   if (P.preso > 0) {
     lerpR(U.bE.a, 0, 0, -2.6 + Math.sin(t * 20) * 0.5, 0.6); lerpR(U.bD.a, 0, 0, 2.6 - Math.sin(t * 20) * 0.5, 0.6);
+  } else if (S.carro) {
+    const vira = S.volante || 0;
+    lerpR(U.bE.a, -1.7, 0, -0.3); lerpR(U.bE.b, -0.5, 0, 0); lerpR(U.bD.a, -1.3 + vira * 0.3, 0, 0.9); lerpR(U.bD.b, -0.9, 0, 0);
+    lerpR(U.pE.a, -1.4, 0, 0.1); lerpR(U.pD.a, -1.4, 0, -0.1); lerpR(U.pE.b, 1.3, 0, 0); lerpR(U.pD.b, 1.3, 0, 0);
+    rx = 0.15;
+  } else if (emp) {
+    // o empurrão: em pé, os dois braços pra frente num tranco
+    const q = Math.sin(clamp(P.empurra / 0.42, 0, 1) * Math.PI); rx = 0.25 * q;
+    lerpR(U.bE.a, -0.6 - q * 1.0, 0, -0.12, 0.7); lerpR(U.bD.a, -0.6 - q * 1.0, 0, 0.12, 0.7); lerpR(U.bE.b, -0.9 + q * 0.85, 0, 0, 0.7); lerpR(U.bD.b, -0.9 + q * 0.85, 0, 0, 0.7);
+    lerpR(U.pE.a, -0.5, 0, 0.1, 0.6); lerpR(U.pD.a, 0.25, 0, -0.1, 0.6); lerpR(U.pE.b, 0.5, 0, 0, 0.6); lerpR(U.pD.b, 0.3, 0, 0, 0.6);
   } else if (P.estado === 'cipo') {
     lerpR(U.bD.a, 0, 0, Math.PI * 0.98, 0.5); lerpR(U.bD.b, 0, 0, 0, 0.5);
     lerpR(U.bE.a, 0.6, 0, -1.2 - Math.sin(t * 3) * 0.3); lerpR(U.bE.b, 0, 0, -0.6);
@@ -524,7 +540,7 @@ function poseMacaco3(dt, t) {
   U.corpo.rotation.x += (rx - U.corpo.rotation.x) * 0.3;
   U.pesc.rotation.x = -U.corpo.rotation.x * 0.7 + Math.sin(t * 2.3) * 0.05;
   U.rabo.forEach((g, i) => { g.rotation.x = (i === 0 ? -1.9 : -(0.18 + i * 0.03)) + Math.sin(t * 4 - i * 0.6) * 0.14; g.rotation.z = Math.sin(t * 3 - i * 0.5) * 0.08; });
-  if (P.chao || P.estado === 'chao') raboNoChao(U, P.p.y);
+  if (!S.carro && (P.chao || P.estado === 'chao')) raboNoChao(U, P.p.y);
   U.costas.children.forEach((o, i) => { o.rotation.z = Math.sin(t * 5 + i) * 0.15; });
 }
 
@@ -761,6 +777,7 @@ function quadro(agora) {
     if (n >= 24) acc = 0;
   }
   if (treme > 0) treme -= dt;
+  Som.motor(S.carro && modo === 'jogo' ? S.carro.vel : null, IN.fz > 0.1, S.carro && S.carro.dano >= DIRIGE.pifa);
   render(dt);
   if (modo === 'jogo') { hud(dt); if ((quadroN & 1) === 0) miraCipo(); }
   marcadores();
@@ -777,7 +794,7 @@ function passo(dt) {
   passoMacaco(dt);
   passoPovo(dt);
   passoGuardas(dt);
-  passoCarros(dt);
+  passoCarros(dt); passoSoltos(dt);
   passoMissao(dt);
   passoMundo(dt);
   if (!S.fim) {
@@ -826,6 +843,11 @@ function leOlhar(dt) {
     P.yaw += d * Math.min(1, dt * 9);
     const pa = (PITCH[AJ.cam] || PITCH[3])[2]; P.pitch = lerp(P.pitch, pa, Math.min(1, dt * 9));
     if (Math.abs(d) < 0.01) camVira = null;
+  }
+  // dirigindo, a câmera vai pra trás do carro sozinha (mexeu nela, espera um segundo e meio)
+  if (S.carro) {
+    if (Math.abs(IN.olhaX) > 1e-4 || kx) S.camLivre = 1.5; else S.camLivre = Math.max(0, (S.camLivre || 0) - dt);
+    if (!S.camLivre && S.carro.vel > 2) { const q = S.carro.ang + Math.PI, d = Math.atan2(Math.sin(q - P.yaw), Math.cos(q - P.yaw)); P.yaw += d * (1 - Math.exp(-dt * Math.min(4.5, 1 + S.carro.vel * 0.3))); }
   }
   P.yaw -= (IN.olhaX + kx * 2.4 * dt * 60 * 0.0042) * AJ.sens;
   const lim = PITCH[AJ.cam] || PITCH[3];

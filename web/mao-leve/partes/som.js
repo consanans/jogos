@@ -90,6 +90,23 @@ const Som = {
   argola(i) { if (!this.ok()) return; const t = this.ac.currentTime, esc = ['C5', 'D5', 'E5', 'G5', 'A4', 'C5', 'D5', 'E5', 'G5', 'G5']; this.toca(this.cordas[esc[i % esc.length]], t, 0.5, this.sfx, i >= esc.length ? 2 : 1); this.osc('sine', 1320, t, 0.12, 0.08); },
   falha() { if (!this.ok()) return; const t = this.ac.currentTime; ['E4', 'D4', 'C4'].forEach((k, i) => this.toca(this.cordas[k], t + i * 0.16, 0.45, this.sfx, 0.5)); },
   buzina() { if (!this.ok() || (this.ultBuz || 0) > this.ac.currentTime - 1.2) return; this.ultBuz = this.ac.currentTime; const t = this.ac.currentTime; [370, 466].forEach(f => this.osc('square', f, t, 0.32, 0.05)); },
+  empurrao() { if (!this.ok()) return; const t = this.ac.currentTime; this.osc('sine', 150, t, 0.12, 0.5).frequency.exponentialRampToValueAtTime(60, t + 0.11); this.barulho(t, 0.07, 0.35, 'lowpass', 900, 0.7); },
+  porta() { if (!this.ok()) return; const t = this.ac.currentTime; this.barulho(t, 0.03, 0.3, 'bandpass', 1800, 1.5); this.osc('sine', 95, t + 0.16, 0.12, 0.6); this.barulho(t + 0.16, 0.08, 0.5, 'lowpass', 600, 0.8); },
+  batida(f) { if (!this.ok() || (this.ultBat || 0) > this.ac.currentTime - 0.12) return; this.ultBat = this.ac.currentTime; const t = this.ac.currentTime, v = clamp(f, 0.15, 1); this.osc('sine', 80, t, 0.22, 0.8 * v).frequency.exponentialRampToValueAtTime(40, t + 0.2); this.barulho(t, 0.28, 0.7 * v, 'lowpass', 2400, 0.6); this.barulho(t + 0.03, 0.4, 0.25 * v, 'highpass', 3200, 0.7); },
+  pneu() { if (!this.ok() || (this.ultPneu || 0) > this.ac.currentTime - 0.1) return; this.ultPneu = this.ac.currentTime; const t = this.ac.currentTime; this.barulho(t, 0.16, 0.12, 'bandpass', 1150 + Math.random() * 250, 6); },
+  // o motor do carro roubado: dois osciladores que sobem com a velocidade e caem a cada marcha; null desliga
+  motor(v, gas, pifou) {
+    if (!this.ac || (v === null && !this.mg)) return;
+    if (!this.mg) {
+      this.mf = this.ac.createBiquadFilter(); this.mf.type = 'lowpass'; this.mf.frequency.value = 500; this.mg = this.ac.createGain(); this.mg.gain.value = 0; this.mf.connect(this.mg); this.mg.connect(this.sfx);
+      this.mo = ['sawtooth', 'square'].map(k => { const o = this.ac.createOscillator(); o.type = k; o.frequency.value = 45; o.connect(this.mf); o.start(); return o; });
+    }
+    const t = this.ac.currentTime, a = Math.abs(v || 0), LIM = [0, 7, 13, 19, 30]; let m = 1; while (m < 4 && a > LIM[m]) m++;
+    const giro = (a - LIM[m - 1] * 0.55) / (LIM[m] - LIM[m - 1] * 0.55), f = pifou ? 30 : 42 + giro * 95;
+    this.mo[0].frequency.setTargetAtTime(f, t, 0.06); this.mo[1].frequency.setTargetAtTime(f * 0.5, t, 0.06);
+    this.mf.frequency.setTargetAtTime(260 + giro * 700 + (gas ? 350 : 0), t, 0.08);
+    this.mg.gain.setTargetAtTime(v === null || !this.ligado ? 0 : pifou ? 0.02 : gas ? 0.13 : 0.075, t, 0.08);
+  },
   // o vento no ouvido quando ele voa rápido: um ruído que abre com a velocidade
   vento(v) {
     if (!this.ac) return;
