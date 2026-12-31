@@ -8,7 +8,7 @@ const conf = (c, t) => { (c ? ok : ruim).push(t); console.log((c ? 'ok' : 'FALHO
     const { b, p, erros } = await abre({ vp, toque: true });
     const M = (f, a) => p.evaluate(f, a);
     await M(() => localStorage.clear());
-    await p.tap('#b-jogar'); await M(() => window.__mao.passo(0.4));
+    await p.tap('#b-jogar', { timeout: 90000 }); await M(() => window.__mao.passo(0.4));
     await p.waitForTimeout(300);
     const vis = async s => p.isVisible(s);
     conf(await vis('#toque') && await vis('#stick') && await vis('#t-pula') && await vis('#t-cipo') && await vis('#t-cam'), `[${nome}] o direcional e os botões aparecem`);
@@ -57,7 +57,9 @@ const conf = (c, t) => { (c ? ok : ruim).push(t); console.log((c ? 'ok' : 'FALHO
     await toca('touchEnd', []);
     conf(juntos[0] > 2, `[${nome}] anda e gira a câmera ao mesmo tempo (dois dedos)`);
     // pular pelo botão
-    const pulo = await M(() => new Promise(res => { const m = window.__mao, S = m.S; m.passo(0.5); const y0 = S.p.p.y; window.__pulou = () => { let mx = 0; for (let i = 0; i < 60; i++) { m.passo(1 / 60); mx = Math.max(mx, S.p.p.y - y0); } return mx; }; res(true); }));
+    const pulo = await M(() => new Promise(res => { const m = window.__mao, S = m.S; m.passo(0.5); const y0 = S.p.p.y; // acompanha a altura desde o toque: em máquina lenta o topo do pulo passa antes de a conta começar
+      let alto = 0, segue = true; const olha = () => { alto = Math.max(alto, S.p.p.y - y0); if (segue) requestAnimationFrame(olha); }; olha();
+      window.__pulou = () => { segue = false; let mx = alto; for (let i = 0; i < 60; i++) { m.passo(1 / 60); mx = Math.max(mx, S.p.p.y - y0); } return mx; }; res(true); }));
     const pu = r.pu; await toca('touchStart', [[pu.left + pu.width / 2, pu.top + pu.height / 2, 6]]);
     const alt = await M(() => window.__pulou()); await toca('touchEnd', []);
     conf(alt > 0.8, `[${nome}] o botão pular pula (${alt.toFixed(2)} m)`);

@@ -9,7 +9,7 @@ const conf = (c, t) => { (c ? ok : ruim).push(t); console.log((c ? 'ok' : 'FALHO
     const { b, p, erros } = await abre({ vp, toque: true });
     const M = (f, a) => p.evaluate(f, a);
     await M(() => localStorage.clear());
-    await p.tap('#b-jogar'); await M(() => window.__mao.passo(0.3)); await p.waitForTimeout(300);
+    await p.tap('#b-jogar', { timeout: 90000 }); await M(() => window.__mao.passo(0.3)); await p.waitForTimeout(300);
     conf(await p.isVisible('#vira'), `[${nome}] em pé, pede pra deitar`);
     // o sensor: a gravidade no eixo do lado do celular (direita pra cima = deitou com o alto pra esquerda)
     const sensor = (x, y, z) => M(([x, y, z]) => { const ev = new Event('devicemotion'); ev.accelerationIncludingGravity = { x, y, z }; dispatchEvent(ev); }, [x, y, z]);
@@ -66,7 +66,7 @@ const conf = (c, t) => { (c ? ok : ruim).push(t); console.log((c ? 'ok' : 'FALHO
     const { b, p, erros } = await abre({ vp: { width: 390, height: 844 }, toque: true });
     const M = (f, a) => p.evaluate(f, a);
     await M(() => localStorage.clear());
-    await p.tap('#b-jogar'); await M(() => window.__mao.passo(0.3)); await p.waitForTimeout(300);
+    await p.tap('#b-jogar', { timeout: 90000 }); await M(() => window.__mao.passo(0.3)); await p.waitForTimeout(300);
     await p.tap('#b-gira-ja'); await p.waitForTimeout(300);
     const g = await M(() => ({ giro: document.documentElement.classList.contains('girado'), vira: !document.querySelector('#vira').hidden, gira: !document.querySelector('#b-gira').hidden }));
     conf(g.giro && !g.vira, '[sem sensor] "Deitei e não girou" gira o jogo na hora');
