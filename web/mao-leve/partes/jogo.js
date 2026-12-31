@@ -753,6 +753,7 @@ function aplicaQualidade() {
   aplicaTamanho();
 }
 function aplicaTamanho() {
+  DETALHE.value = nivelFx() > 0 ? 1 : 0;
   pr = PRS[prI];
   renderer.setPixelRatio(pr);
   document.documentElement.classList.toggle('baixo', VH() <= 460);

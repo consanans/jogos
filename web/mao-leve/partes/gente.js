@@ -8,7 +8,7 @@ function matsGente(T) {
     m.normalScale.set(0.9, 0.9);
     return comSSS(m, '#FF9A5A', 0.22);   // a beira do pelo acende contra o sol
   };
-  const tecido = cor => { const m = new THREE.MeshStandardMaterial({ map: T.tecido.map, normalMap: T.tecido.normalMap, roughnessMap: T.tecido.orm, color: new THREE.Color(cor), roughness: 1 }); m.normalScale.set(0.5, 0.5); return m; };
+  const tecido = cor => { const m = new THREE.MeshStandardMaterial({ map: T.tecido.map, normalMap: T.tecido.normalMap, roughnessMap: T.tecido.orm, color: new THREE.Color(cor), roughness: 1 }); m.normalScale.set(0.5, 0.5); return comOrm(m, 0.5); };
   // a pele com bump (poro e ruga), e o cabelo do povo com bump de fio (no lugar do normal map: bump é altura pura)
   const RUGAS = BUMP.rugas(), FIOS = BUMP.fios();
   const pele = cor => { const m = new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: 0.55, sheen: 0.4, sheenColor: new THREE.Color('#FFD6C0'), sheenRoughness: 0.6, bumpMap: RUGAS, bumpScale: 0.9 }); return comSSS(m, '#FF6A4A', 0.55); };
@@ -17,7 +17,7 @@ function matsGente(T) {
     // a luz que atravessa (fica quente na sombra), o cabelo e o branco do olho com brilho (o atributo tipoMat diz quanto)
     branco: new THREE.MeshPhysicalMaterial({ color: '#E8E2D8', roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.05 }),
     gente: (() => {
-      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, normalMap: T.tecido.normalMap }); m.normalScale.set(0.35, 0.35);
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, normalMap: T.tecido.normalMap, roughnessMap: T.tecido.orm }); m.normalScale.set(0.35, 0.35);
       m.onBeforeCompile = sh => {
         sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 tipoMat;\nvarying vec2 vTipo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTipo = tipoMat;');
         sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vTipo;')
@@ -34,8 +34,8 @@ function matsGente(T) {
     brilho: new THREE.MeshBasicMaterial({ color: '#FFFFFF' }),
     tecido, pele,
     cabelo: cor => new THREE.MeshStandardMaterial({ color: new THREE.Color(cor), roughness: 0.6, bumpMap: FIOS, bumpScale: 1.4 }),
-    metal: (cor, r = 0.3) => new THREE.MeshStandardMaterial({ color: new THREE.Color(cor), metalness: 1, roughness: r, roughnessMap: T.metal.orm }),
-    plastico: (cor, r = 0.35) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: r, clearcoat: 0.6, clearcoatRoughness: 0.3 }),
+    metal: (cor, r = 0.3) => new THREE.MeshStandardMaterial({ color: new THREE.Color(cor), metalness: 1, roughness: r * 1.8, roughnessMap: T.metal.orm, normalMap: T.metal.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) }),
+    plastico: (cor, r = 0.35) => comGrao(new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: r, clearcoat: 0.6, clearcoatRoughness: 0.3 }), { esc: 180, rel: 0.12, asp: 0.22 }),
     comida: (cor, r = 0.55) => new THREE.MeshPhysicalMaterial({ color: new THREE.Color(cor), roughness: r, sheen: 0.3, sheenColor: new THREE.Color('#FFE2B0'), normalMap: T.terra.normalMap }),
     tela: () => new THREE.MeshStandardMaterial({ color: '#0A0A10', roughness: 0.15, metalness: 0.1, emissive: new THREE.Color('#FFFFFF'), emissiveIntensity: 0.9 }),
     rede: (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); x.strokeStyle = '#fff'; x.lineWidth = 4; for (let i = 0; i <= 64; i += 16) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 64); x.stroke(); x.beginPath(); x.moveTo(0, i); x.lineTo(64, i); x.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 3); return new THREE.MeshStandardMaterial({ color: '#F3E7D6', alphaMap: t, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9 }); })(),
@@ -220,7 +220,7 @@ function fazItem(k) {
     add(new THREE.LatheGeometry(pts, 16), MAT.comida('#C47A30', 0.7));
   } else if (k === 'pipoca') {
     const t = (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 32; const x = c.getContext('2d'); for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? '#FFF3E3' : '#E8323A'; x.fillRect(i * 8, 0, 8, 32); } const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; return tx; })();
-    add(new THREE.CylinderGeometry(0.06, 0.045, 0.14, 12, 1, true), new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, side: THREE.DoubleSide }));
+    add(new THREE.CylinderGeometry(0.06, 0.045, 0.14, 12, 1, true), new THREE.MeshStandardMaterial({ map: t, normalMap: MAT.gente.normalMap, roughness: 0.8, side: THREE.DoubleSide }));
     const pm = MAT.comida('#FFF1D6', 0.8);
     for (let i = 0; i < 9; i++) add(bola(0.022, 6, 5), pm, (Math.random() - 0.5) * 0.08, 0.075 + Math.random() * 0.03, (Math.random() - 0.5) * 0.08);
   } else if (k === 'sorvete') {

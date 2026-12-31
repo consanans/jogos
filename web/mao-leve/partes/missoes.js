@@ -203,7 +203,7 @@ function fazBandeira() {
   x.fillStyle = '#FF4F9A'; x.fillRect(0, 0, 128, 80); x.fillStyle = '#F5C02E'; x.beginPath(); x.arc(64, 40, 22, 0, TAU); x.fill();
   x.fillStyle = '#1B1416'; x.font = '400 30px Bungee, Impact, sans-serif'; x.textAlign = 'center'; x.fillText('ML', 64, 51);
   const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
-  const pano = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75, 8, 1), new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.8 }));
+  const pano = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.75, 8, 1), new THREE.MeshStandardMaterial({ map: tx, normalMap: MAT.gente.normalMap, side: THREE.DoubleSide, roughness: 0.8 }));
   pano.position.set(0.62, 2.02, 0); pano.castShadow = true; g.add(pano); g.userData.pano = pano;
   return g;
 }
@@ -557,12 +557,14 @@ function montaCarros() {
   CARRO.luzF = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.95, 0.85) });
   CARRO.luzT = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.07, 0.04) });
   const lata = new THREE.MeshPhysicalMaterial({ roughness: 0.36, metalness: 0.45, clearcoat: 1, clearcoatRoughness: 0.05 });
+  // a lataria: floco metálico na tinta, o verniz com a casca de laranja e a poeira vermelha embaixo
+  comGrao(lata, { esc: 220, asp: 0.16, floco: 0.35, casca: 0.012, po: [0.28, 0.75, 0.6] });
   const mats = [
     new THREE.MeshPhysicalMaterial({ color: '#0A0D11', roughness: 0.04, metalness: 0.3, clearcoat: 1, clearcoatRoughness: 0.02 }),
-    new THREE.MeshStandardMaterial({ color: '#17181A', roughness: 0.62, metalness: 0.1 }),
+    comGrao(new THREE.MeshStandardMaterial({ color: '#17181A', roughness: 0.62, metalness: 0.1 }), { esc: 160, rel: 0.25, asp: 0.25, po: [0.2, 0.6, 0.5] }),
     CARRO.luzF, CARRO.luzT,
-    new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.92 }),
-    new THREE.MeshStandardMaterial({ color: '#B9BCC1', roughness: 0.28, metalness: 0.9 }),
+    comGrao(new THREE.MeshStandardMaterial({ color: '#141414', roughness: 0.92 }), { esc: 90, rel: 0.3, asp: 0.2, po: [0.0, 0.7, 0.45] }),
+    comGrao(new THREE.MeshStandardMaterial({ color: '#B9BCC1', roughness: 0.28, metalness: 0.9 }), { esc: 120, rel: 0.06, asp: 0.3, po: [0.05, 0.6, 0.35] }),
   ];
   const lin = (eixo, k, a, b) => { const n = Math.max(1, Math.round((b - a) / 70)); for (let i = 0; i < n * 2; i++) carros.push({ eixo, k, a, b, s: lerp(a + 4, b - 4, (i + 0.5) / (n * 2)), dir: i % 2 ? 1 : -1, vel: 0, vmax: 10 + (i * 7 % 5), cor: CORES_CARRO[(carros.length * 3 + k + 9) % CORES_CARRO.length] }); };
   for (const k of [-5, -1, 1, 5]) { let i0 = null; for (let i = -NB; i <= NB; i++) { const tem = i < NB && RUA_H[k + ',' + i] && !calcadao(k, i); if (tem && i0 === null) i0 = i; if (!tem && i0 !== null) { if (i - i0 >= 3) lin('h', k, i0 * GR, i * GR); i0 = null; } } }
@@ -1394,6 +1396,7 @@ async function copiaPlacar() { try { await navigator.clipboard.writeText(placarT
 
 // ---------- pros testes: mexer no tempo e no polegar sem depender da tela ----------
 window.__mao = {
+  pbrFotos: () => FOTOS_PBR, detalhe: () => DETALHE.value, get cena() { return cena; },
   pronto: false,
   get S() { return S; }, get modo() { return modo; }, get alvo() { return alvoAnc; },
   comeca: () => comeca(),

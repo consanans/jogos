@@ -82,7 +82,7 @@ const FLORES = ['#FF8FB8', '#FFFFFF', '#F5C02E', '#C9A0FF', '#FF6A4A'].map(h => 
 function espalha() {
   ESP.geos = { tufo: geoTufo(), flor: geoFlor(), petala: geoPetala() };
   const base = { roughness: 0.95, vertexColors: true, side: THREE.DoubleSide };
-  ESP.mats = { tufo: comVento(new THREE.MeshStandardMaterial(base), 0.5), flor: comVento(new THREE.MeshStandardMaterial({ ...base, roughness: 0.7 }), 0.35), petala: new THREE.MeshStandardMaterial({ ...base, roughness: 0.8 }) };
+  ESP.mats = { tufo: comVento(new THREE.MeshStandardMaterial(base), 0.5), flor: comVento(new THREE.MeshStandardMaterial({ ...base, roughness: 0.7 }), 0.35), petala: comGrao(new THREE.MeshStandardMaterial({ ...base, roughness: 0.8 }), { esc: 60, rel: 0.25, asp: 0.3 }) };
   comSSS(ESP.mats.tufo, '#FFE6B0', 0.25);   // o capim fino contra o sol também acende
   const r = rng(4242), T = ESP.tam, mapa = new Map();
   const bloco = (x, z) => { const k = Math.floor(x / T) + ',' + Math.floor(z / T); let b = mapa.get(k); if (!b) { b = { x: (Math.floor(x / T) + 0.5) * T, z: (Math.floor(z / T) + 0.5) * T, tufo: [], flor: [], petala: [] }; mapa.set(k, b); } return b; };

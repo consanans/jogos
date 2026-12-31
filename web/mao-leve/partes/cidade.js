@@ -281,6 +281,8 @@ function matRamos() {
   comSSS(m, '#FFE0A0', 0.8);
   comVento(m, 0.007);
   return encadeia(m, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+    // a folha clara é a que tá de frente: mais lisa e com brilho de cera; a do miolo, fosca
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.98, 0.58, smoothstep(0.1, 0.6, dot(diffuseColor.rgb, vec3(0.33))));')
     // colado na câmera o ramo se desfaz em pontinhos: a câmera passa pela copa sem um cartão tampar a tela
     .replace('#include <alphatest_fragment>', `{ float dv = length(vViewPosition); if (dv < 2.6 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.9, 2.6, dv)) discard; }\n#include <alphatest_fragment>`); }, 'ramos');
 }
@@ -317,7 +319,7 @@ function assaLuz(arvores, postes) {
 }
 // o material do chão passa a ler a luz assada
 function comLuzAssada(mat) {
-  mat.onBeforeCompile = sh => {
+  return encadeia(mat, sh => {
     Object.assign(sh.uniforms, LUZ.uni);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoL;')
       .replace('#include <project_vertex>', '#include <project_vertex>\nvMundoL = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -326,9 +328,7 @@ function comLuzAssada(mat) {
       { vec4 lb = texture2D(tLuzMapa, (vMundoL.xz + uMapaT) / (2.0 * uMapaT));
         float ao = mix(0.5, 1.0, lb.r); reflectedLight.indirectDiffuse *= ao; reflectedLight.indirectSpecular *= ao; reflectedLight.directDiffuse *= mix(1.0, lb.r, 0.3);
         reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.0, 0.68, 0.38) * lb.g * uNoiteLuz * 1.1; }`);
-  };
-  mat.customProgramCacheKey = () => 'luzAssada';
-  return mat;
+  }, 'luzAssada');
 }
 
 function montaCidade(cena, T) {
@@ -340,7 +340,7 @@ function montaCidade(cena, T) {
     calcada: pbr(T, 'calcada', { ns: 0.8, vc: true }),
     pave: pbr(T, 'pave', { ns: 0.9 }),
     predio: pbr(T, 'fachada', { vc: true, emi: true, ns: 0.8 }),
-    trim: pbr(T, 'trim', { vc: true, emi: true, ns: 0.9 }),
+    trim: pbr(T, 'trim', { vc: true, emi: true, ns: 0.35 }),
     teto: pbr(T, 'concreto', { vc: true, ns: 0.6 }),
     telha: pbr(T, 'telha', { vc: true, ns: 1.2 }),
     concreto: pbr(T, 'concreto', { vc: true, ns: 0.8 }),
@@ -416,7 +416,7 @@ function montaCidade(cena, T) {
     for (let x = a + 6; x + TRACO <= b - 6; x += PASSO) amarela.chao(x, z - 0.08, x + TRACO, z + 0.08, 0.014, BRANCO, 4);
     faixa.chao(b - 4.4, z + 0.25, b - 3.95, z + ASF - 0.35, 0.014, BRANCO, 4); faixa.chao(a + 3.95, z - ASF + 0.35, a + 4.4, z - 0.25, 0.014, BRANCO, 4);
   }
-  const tinta = cor => comSujeira(new THREE.MeshStandardMaterial({ color: cor, roughness: 0.62, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'chao');
+  const tinta = cor => comTintaGasta(comSujeira(new THREE.MeshStandardMaterial({ color: cor, roughness: 0.62, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'chao'));
   cena.add(quantiza(new THREE.Mesh(faixa.geo(), tinta('#E2DDD4'))));
   cena.add(quantiza(new THREE.Mesh(amarela.geo(), tinta('#D9A62E'))));
 
@@ -591,6 +591,8 @@ function montaCidade(cena, T) {
     const aguaN = T.agua.normalMap.clone(); aguaN.needsUpdate = true;
     const aguaMat = new THREE.MeshStandardMaterial({ color: '#1F3A66', roughness: 0.05, metalness: 0, normalMap: aguaN, envMapIntensity: 1.5 });
     aguaMat.normalScale.set(0.3, 0.3);
+    // a rajada de vento: em manchas grandes a água arrepia e perde o espelho
+    encadeia(aguaMat, sh => { sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoA;').replace('#include <project_vertex>', '#include <project_vertex>\nvMundoA = (modelMatrix * vec4(transformed, 1.0)).xyz;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMundoA;\n' + RUIDO_SJ).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor += smoothstep(0.45, 0.8, fsj(vMundoA.xz * vec2(0.03, 0.012))) * 0.16;'); }, 'rajada');
     const agua = new THREE.Mesh(gA, aguaMat); agua.position.y = NIVEL_AGUA; agua.receiveShadow = true; cena.add(agua);
     // o fundo (pra quem afunda não ver o céu por baixo)
     // o laguinho do Arthur Thomas
@@ -786,6 +788,10 @@ function montaCidade(cena, T) {
   [M_.chao, M_.asfalto, M_.calcada, M_.pave, M_.terra, M_.pista].forEach(comLuzAssada);
   comSujeira(M_.asfalto, 'asfalto'); [M_.calcada, M_.pave].forEach(m => comSujeira(m, 'chao'));
   [M_.predio, M_.trim, M_.concreto].forEach(m => m && comSujeira(m, 'parede'));
+  // o material escaneado: o chão sem repetição e o reboco e o concreto por cima das paredes, lajes, bancos e muretas
+  [['chao', 'gramado'], ['asfalto', 'asfalto'], ['terra', 'terra']].forEach(([m, t]) => { if (T[t].foto) semRepeticao(M_[m]); });
+  comFibra(M_.concreto); comDetalhe(M_.trim, 'reboco', { vidro: true, esc: 0.55, forca: 0.75 }); comDetalhe(M_.predio, 'reboco', { vidro: true, esc: 0.55, forca: 0.9 });
+  comDetalhe(M_.branco, 'reboco', { esc: 0.7, forca: 0.8 }); comDetalhe(M_.teto, 'concreto', { esc: 0.3, forca: 0.7 }); comDetalhe(M_.pave, 'concreto', { esc: 0.9, forca: 0.35, cor: 0.5 });
   const ME = { predio: M_.predio, branco: M_.branco, concreto: M_.concreto, madeira: M_.madeira, pista: M_.pista, terra: M_.terra, pave: M_.pave, calcada: M_.calcada, asfalto: M_.asfalto, telha: M_.telha };
   for (const k in extra) malhaDe(extra[k], ME[k], !['terra', 'pave', 'calcada', 'asfalto', 'pista'].includes(k));
   // a borda do mapa: um muro de mato alto (ninguém sai de Londrina por aqui)

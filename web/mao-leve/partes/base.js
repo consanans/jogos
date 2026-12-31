@@ -119,6 +119,8 @@ const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], 
 
 // as faixas da trim sheet (de baixo pra cima, em v), com folga entre elas pro mipmap não misturar
 const TRIM_FAIXAS = { terreo: [0.01, 0.21], esc: [0.23, 0.39], res: [0.41, 0.57], set: [0.59, 0.75], corn: [0.77, 0.87], lisa: [0.89, 0.99] };
+// o ruído feito uma vez numa grade menor e só consultado depois: a fachada em 1024 não quadruplica o tempo de abrir
+function grade(fn, n) { const a = new Float32Array(n * n); for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) a[y * n + x] = fn((x + 0.5) / n, (y + 0.5) / n); return (u, v) => a[(((v % 1 + 1) % 1) * n | 0) * n + (((u % 1 + 1) % 1) * n | 0)]; }
 const RECEITAS = {
   // casca de árvore: fendas em pé, placas e um líquen cinza (o líquen de verdade puxa pro verde; aqui não)
   casca: () => {
@@ -265,7 +267,7 @@ const RECEITAS = {
   // e a empena lisa). A faixa repete na horizontal (8 vãos de 3,2 m por volta) e cada andar pega o seu deslocamento:
   // o prédio inteiro sai de uma textura de 512 px, com a janela acesa de noite variando de andar pra andar.
   trim: () => {
-    const f = fbmT(141, 8, 3), g = fbmT(142, 4, 3), rr = rng(143), pas = fbmT(144, 64, 1);
+    const f = grade(fbmT(141, 8, 3), 256), g = grade(fbmT(142, 4, 3), 128), rr = rng(143), pas = grade(fbmT(144, 64, 1), 256), FX = Object.keys(TRIM_FAIXAS);
     const acesa = []; for (let i = 0; i < 64; i++) acesa.push(rr() < 0.36 ? (rr() < 0.72 ? [1, 0.72, 0.42] : [0.86, 0.9, 1]) : [0, 0, 0]);
     const loja = []; for (let i = 0; i < 8; i++) loja.push(rr() < 0.75);
     const toldo = [[0.86, 0.22, 0.28], [0.25, 0.42, 0.86], [0.95, 0.72, 0.2], [0.62, 0.3, 0.75], [0.88, 0.4, 0.2], [0.2, 0.2, 0.24], [0.9, 0.5, 0.62], [0.3, 0.55, 0.9]];
@@ -273,7 +275,7 @@ const RECEITAS = {
     return [512, (u, v) => {
       const n = f(u, v), sz = g(u, v);
       const bx = u * 8, ix = Math.floor(bx) % 8, fx = bx - Math.floor(bx);
-      const faixa = Object.keys(F).find(k => v >= F[k][0] - 0.005 && v < F[k][1] + 0.005) || 'lisa';
+      const faixa = FX.find(k => v >= F[k][0] - 0.005 && v < F[k][1] + 0.005) || 'lisa';
       const [v0, v1] = F[faixa], fy = clamp((v - v0) / (v1 - v0), 0, 1);
       const parede = (k0, rug) => { const k = k0 + (n - 0.5) * 0.1 - sstep(0.62, 0.9, sz) * 0.06 * (1 - fy); return [k, k * 0.99, k * 0.98, 0.6 + n * 0.08, rug, 0, [0, 0, 0]]; };
       const vidro = (lit, a) => { const r2 = 0.4 + (1 - fy) * 0.08 + (n - 0.5) * 0.06; return [r2 * 0.9, r2 * 0.94, r2 * 1.06, 0.2, 0.05, 0.92, lit.map(c => c * (a || 1) * 0.7 * (0.75 + n * 0.5))]; };
@@ -486,10 +488,12 @@ const BUMP = {
 };
 
 async function assaTexturas(passo) {
-  const T = {}, nomes = Object.keys(RECEITAS);
+  const T = {}; await carregaPbr(T);
+  const nomes = Object.keys(RECEITAS).filter(k => !T[k] && k !== 'capim');
   for (let i = 0; i < nomes.length; i++) {
     const [tam, fn, forca] = RECEITAS[nomes[i]]();
-    T[nomes[i]] = forno(tam, fn, forca);
+    // a fachada em dobro: a esquadria deixa de ser um borrão grosso
+    T[nomes[i]] = forno(nomes[i] === 'trim' ? tam * 2 : tam, fn, forca);
     passo && passo(i + 1, nomes.length);
     await new Promise(r => setTimeout(r, 0));   // deixa a barra andar entre uma e outra
   }
@@ -507,8 +511,7 @@ function pbr(T, k, o = {}) {
   });
   m.normalScale.set(o.ns || 1, o.ns || 1);
   if (o.emi && t.emissiveMap) { m.emissiveMap = clone(t.emissiveMap); m.emissive = new THREE.Color(1, 1, 1); m.emissiveIntensity = 0; }
-  if (o.aoForca !== undefined) m.aoMapIntensity = o.aoForca;
-  return m;
+  return comOrm(m, o.aoForca === undefined ? (t.foto ? 0.9 : 0.6) : o.aoForca, !o.metal);
 }
 
 // ---- juntar geometrias (o three tem isso nos exemplos; aqui é pequeno e não precisa importar mais nada) ----

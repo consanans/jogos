@@ -12,7 +12,7 @@ async function abre(o = {}) {
   p.on('console', m => { if (m.type() === 'error') erros.push('console: ' + m.text()); });
   await p.route('**/*', r => {
     const u = r.request().url();
-    if (u.startsWith('http://jogo.local/')) return r.fulfill({ body: fs.readFileSync(HTML), contentType: 'text/html' });
+    if (u.startsWith('http://jogo.local/')) return r.fulfill({ body: o.troca ? o.troca(fs.readFileSync(HTML, 'utf8')) : fs.readFileSync(HTML), contentType: 'text/html; charset=utf-8' });
     if (u.includes('three.module.min.js')) return r.fulfill({ body: fs.readFileSync(THREE), contentType: 'application/javascript' });
     if (u.includes('fonts.googleapis') || u.includes('fonts.gstatic')) return r.abort();
     return r.abort();

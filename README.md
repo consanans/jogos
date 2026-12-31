@@ -63,6 +63,9 @@ Cada jogo web é uma página só, sem nada pra instalar.
   As missões de carro (`partes/missoes-carro.js`) são cinco: racha com arcos na rua, pastéis que quebram na batida, a noiva
   atrasada, a picape amarela (vai inteira pro desmanche) e o boliche de cone. O GPS (`rota`) risca o caminho no mapinha.
   `teste-volante.cjs` tem um piloto automático que dirige as cinco até o fim, no meio do trânsito, e confere o tempo.
+  Os materiais são PBR em todo o mapa: nove escaneados do Poly Haven (domínio público, CC0; `pbr/empacota.py` empacota os
+  JPG em `partes/pbr-dados.js`) e `partes/materiais.js` cuida do resto (chão sem repetição, reboco por cima das paredes,
+  vidro que espelha, tinta gasta, lataria com verniz e poeira). O `teste-pbr.cjs` passa por todo material da cena.
   Computador é WASD e mouse, sem nada de toque na tela: apertou tecla ou mexeu o mouse, ele sai do modo celular (`ligaMesa`);
   encostou o dedo, o direcional volta (`ligaToque`). `teste-teclado.cjs` confere, até quando o navegador diz que é celular.
   Ninguém passa por dentro de nada: `teste-dentro.cjs` mede, na cidade andando, quem entra em quem (copa em parede, carro
