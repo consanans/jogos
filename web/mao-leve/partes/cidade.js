@@ -213,44 +213,72 @@ function lugarEm(x, z) {
   return melhor;
 }
 
-// ---------- a árvore de rua e de parque: poucas formas, instanciadas por trecho da cidade ----------
-// a bola de copa: icosfera costurada e amassada pelo ruído, em tons de cinza (a cor da flor vem da instância,
-// então a mesma forma serve pro ipê-amarelo, o rosa, o jacarandá e o flamboyant)
-function copa3(cx, cy, cz, raio, r, det = 2) {
-  const g = soldaVertices(new THREE.IcosahedronGeometry(1, det));
-  const p = g.attributes.position, n = p.count, cor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
-  const off = r() * 100, ach = 0.82 + r() * 0.14;
-  for (let i = 0; i < n; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const d = 1 + (R3(x * 1.4 + off, y * 1.4, z * 1.4 + off) * 2 - 1) * 0.5 + (R3(x * 3.6 + off, y * 3.6, z * 3.6) - 0.5) * 0.3;
-    p.setXYZ(i, cx + x * d * raio, cy + (y < 0 ? y * 0.78 : y) * d * raio * ach, cz + z * d * raio);
-    uv[i * 2] = Math.atan2(z, x) / TAU * 3 * raio; uv[i * 2 + 1] = y * raio * 1.2;
-    const k = clamp(sstep(-0.8, 0.9, y) * 0.7 + R3(x * 2.4 + off, y * 2.4, z * 2.4) * 0.5 - 0.08, 0, 1);
-    const l = lerp(0.5, 1, k);
-    cor[i * 3] = l; cor[i * 3 + 1] = l * lerp(0.86, 0.97, k); cor[i * 3 + 2] = l * lerp(0.92, 0.96, k);   // a sombra puxa pro roxo, nunca pro oliva
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(cor, 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.computeVertexNormals();
-  return g;
+// ---------- a árvore de rua e de parque: feita no Blender (blender/arvore.py), instanciada por trecho da cidade ----------
+// O tronco e os galhos são malha; a copa são centenas de ramos de flor, cada um um cartão com a foto de cachos de ipê
+// (a flor também modelada lá). A foto é cinza: a cor vem da instância, então a mesma forma serve pro ipê-amarelo, o
+// rosa, o roxo, o branco e o flamboyant (que tem a copa dele, aberta como guarda-chuva).
+let FOTO_RAMOS = null;
+async function carregaRamos() {
+  const im = new Image(); im.src = 'data:image/webp;base64,' + ARVORE_DADOS.foto; await im.decode();
+  const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = false; t.flipY = false; t.anisotropy = Math.min(4, ANISO || 1); t.needsUpdate = true;
+  FOTO_RAMOS = t; return t;
 }
-function formasArvore() {
-  return [0, 1].map(k => {
-    const rr = rng(700 + k), H = k ? 3.6 : 2.8;
-    const tr = curva([new THREE.Vector3(0, -0.2, 0), new THREE.Vector3((rr() - 0.5) * 0.4, H * 0.55, 0), new THREE.Vector3((rr() - 0.5) * 0.6, H, 0)], 6);
-    const gT = tubo(tr, tr.map((_, i) => lerp(0.22, 0.1, i / 6) + 0.12 * Math.exp(-i * 1.5)), 6, 0.7);
-    const galhos = [];
-    for (let g = 0; g < 3; g++) { const a = g / 3 * TAU + rr(); const p0 = tr[5], p1 = new THREE.Vector3(Math.cos(a) * 1.6, H + 1.2 + rr(), Math.sin(a) * 1.6); galhos.push(tubo(curva([p0, p1], 4), [0.09, 0.07, 0.05, 0.04, 0.03], 5, 0.8)); }
-    const cs = [];
-    const nC = k ? 7 : 5;
-    for (let j = 0; j < nC; j++) { const a = j / nC * TAU + rr() * 0.5, rd = k ? 1.9 : 1.4; cs.push(copa3(Math.cos(a) * rd, H + 1.4 + rr() * 1.4, Math.sin(a) * rd, (k ? 1.5 : 1.15) + rr() * 0.4, rr)); }
-    cs.push(copa3(0, H + 2.4, 0, k ? 2.0 : 1.5, rr));
-    const gC = junta(cs);
-    // a mesma árvore vista de longe (LOD): o tronco vira um cilindro de 5 lados e a copa vira uma bola só, de pouca face
-    const gTl = new THREE.CylinderGeometry(0.1, 0.2, H + 0.4, 5, 1); gTl.translate(0, (H + 0.4) / 2 - 0.2, 0);
-    const gCl = copa3(0, H + 2.0, 0, (k ? 2.9 : 2.2), rng(800 + k), 1);
-    return { gT: junta([gT, ...galhos]), gC, gTl, gCl, H, raio: k ? 1.9 : 1.4 };
-  });
+function binB64(b) { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
+function geoMadeira(d) {
+  const E = ARVORE_DADOS.esc / 32767, g = new THREE.BufferGeometry();
+  const p = Float32Array.from(new Int16Array(binB64(d.p)), v => v * E), uv = Float32Array.from(new Int16Array(binB64(d.u)), v => v * E);
+  g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(binB64(d.n)), 3, true));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(binB64(d.i)), 1)); return g;
+}
+function geoRamos(d, f) {
+  const v = new DataView(binB64(d.b)), n = d.n, E = ARVORE_DADOS.esc / 32767, P = new Float32Array(n * 12), N = new Int8Array(n * 12), U = new Float32Array(n * 8), C = new Uint8Array(n * 12), I = new Uint16Array(n * 6);
+  const c = V0(), nr = V0(), a = V0(), b = V0(), q = V0(), s = V0(), cima = new THREE.Vector3(0, 1, 0), lado = new THREE.Vector3(1, 0, 0);
+  for (let i = 0; i < n; i++) {
+    const o = i * 14;
+    c.set(v.getInt16(o, true), v.getInt16(o + 2, true), v.getInt16(o + 4, true)).multiplyScalar(E); nr.set(v.getInt8(o + 6), v.getInt8(o + 7), v.getInt8(o + 8)).normalize();
+    const g = v.getUint8(o + 9) / 255 * TAU, t = v.getUint8(o + 10) / 200, cel = v.getUint8(o + 11), l = v.getUint8(o + 12) / 255;
+    a.crossVectors(Math.abs(nr.y) > 0.9 ? lado : cima, nr).normalize(); b.crossVectors(nr, a);
+    for (let k = 0; k < 4; k++) {
+      const x = k === 0 || k === 3 ? -1 : 1, y = k < 2 ? -1 : 1, X = x * Math.cos(g) - y * Math.sin(g), Y = x * Math.sin(g) + y * Math.cos(g), j = i * 4 + k;
+      q.copy(c).addScaledVector(a, X * t).addScaledVector(b, Y * t); P.set([q.x, q.y, q.z], j * 3);
+      // a normal de cada ponta sai do meio da copa: a luz desenha a copa inteira como um volume macio, não cada cartão
+      s.set(q.x / f.rx, (q.y - f.centro + 0.35) / f.rz, q.z / f.rx).normalize().multiplyScalar(1.1).add(s.clone().set(nr.x, nr.y, nr.z).multiplyScalar(0.45)).normalize();
+      N.set([s.x * 127, s.y * 127, s.z * 127], j * 3);
+      U.set([((cel % 2) + (x + 1) / 2) / 2, ((cel >> 1) + (1 - y) / 2) / 2], j * 2);
+      const m = lerp(0.42, 1, l); C.set([m * 255, m * lerp(0.86, 0.99, l) * 255, m * lerp(0.94, 0.98, l) * 255], j * 3);   // a sombra puxa pro roxo, nunca pro oliva
+    }
+    I.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3, true));
+  g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
+}
+// Quantos ramos entram no desenho e na sombra, por nível. Os ramos vêm em ordem (primeiro a ponta de cada galho),
+// então cortar o fim da lista só deixa a copa mais arejada. A sombra é o que mais pesa: vai com uma parte deles.
+const RAMOS_N = { nv: 2, copa: [0.7, 0.85, 1], sombra: [0.2, 0.3, 0.45] };
+const cortaRamos = (g, f) => g.setDrawRange(0, Math.round(g.index.count / 6 * f) * 6);
+function sombraRala(o) {
+  o.onBeforeShadow = (r, ob, c, sc, g) => cortaRamos(g, RAMOS_N.sombra[RAMOS_N.nv]);
+  o.onAfterShadow = (r, ob, c, sc, g) => cortaRamos(g, RAMOS_N.copa[RAMOS_N.nv]);
+  return o;
+}
+const FORMAS_ARV = {};
+function formaArvore(nome) {
+  if (FORMAS_ARV[nome]) return FORMAS_ARV[nome];
+  const f = ARVORE_DADOS.formas[nome];
+  // a sombra que ela faz de longe: uma bola achatada (o mapa grosso da cidade não lê a foto dos ramos)
+  const gS = new THREE.IcosahedronGeometry(1, 1); gS.scale(f.rx * 0.92, f.rz * 0.9, f.rx * 0.92); gS.translate(0, f.centro, 0);
+  return FORMAS_ARV[nome] = { H: f.H, gT: geoMadeira(f.t), gTl: geoMadeira(f.tl), gC: geoRamos(f.r, f), gCl: geoRamos(f.rl, f), gS };
+}
+// qual forma: as pequenas da calçada, as grandes do parque, e o vermelho sempre flamboyant. Sai da posição, não do sorteio
+const VERMELHO_ARV = new THREE.Color('#E2431F');
+function qualForma(x, z, k, cor) { return k && cor.equals(VERMELHO_ARV) ? 'flam' : (k ? 'gde' : 'rua') + (1 + ((Math.abs(Math.round(x * 7.3) + Math.round(z * 3.1)) >> 1) & 1)); }
+// o material dos ramos: recorta pela foto, os dois lados com a mesma normal, e a luz do sol atravessa
+function matRamos() {
+  const m = new THREE.MeshStandardMaterial({ map: FOTO_RAMOS, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.36, alphaToCoverage: true });
+  comSSS(m, '#FFE0A0', 0.8);
+  comVento(m, 0.007);
+  return encadeia(m, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); }, 'ramos');
 }
 
 // ---- a luz assada no chão (light baking) ----
@@ -314,14 +342,13 @@ function montaCidade(cena, T) {
     concreto: pbr(T, 'concreto', { vc: true, ns: 0.8 }),
     madeira: pbr(T, 'madeira', { vc: true }),
     casca: pbr(T, 'casca', { ns: 1.6 }),
-    flor: pbr(T, 'flor', { vc: true, ns: 1.0, rough: 0.9 }),
+    ramos: matRamos(),
     ferro: (() => { const m = pbr(T, 'metal', { metal: true, rough: 1, ns: 0.4, vc: true }); m.color.set('#3A2E34'); return m; })(),
     pista: pbr(T, 'pista', { ns: 0.8 }),
     terra: pbr(T, 'terra', { ns: 1.2 }),
     branco: pbr(T, 'concreto', { ns: 0.5, vc: true }),
   };
   M_.telha.side = THREE.DoubleSide;
-  comSSS(M_.flor, '#FFE0A0', 0.9);   // a copa de ipê é folha e flor fina: contra o sol ela acende
   const sombra = o => { o.castShadow = true; o.receiveShadow = true; return o; };
   const TRECHO = 3;   // a cidade é desenhada em trechos de 3 x 3 quadras: o que não tá na frente da câmera nem vai pra placa de vídeo
   const trechos = new Map();
@@ -692,7 +719,6 @@ function montaCidade(cena, T) {
 
   // ---- junta tudo em malhas ----
   const malhaDe = (m, mat, sombraSim = true) => { if (m.vazio()) return null; const o = quantiza(new THREE.Mesh(m.geo(), mat)); if (sombraSim) sombra(o); else o.receiveShadow = true; cena.add(o); return o; };
-  const formas = formasArvore();
   const postes = (() => {
     const m = new Monta(); m.caixa(-0.07, 0, -0.07, 0.07, 6.2, 0.07, C3('#3A2E34'), 1); m.caixa(-0.05, 6.0, -0.05, 1.3, 6.12, 0.05, C3('#3A2E34'), 1); m.caixa(0.9, 5.8, -0.18, 1.5, 6.0, 0.18, C3('#3A2E34'), 1);
     return m.geo();
@@ -700,24 +726,25 @@ function montaCidade(cena, T) {
   const lampMat = new THREE.MeshStandardMaterial({ color: '#FFE7B0', emissive: new THREE.Color('#FFC56A'), emissiveIntensity: 0, roughness: 0.4 });
   const lampGeo = new THREE.BoxGeometry(0.5, 0.12, 0.3);
   const mx = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3(), eixoY = new THREE.Vector3(0, 1, 0);
-  // cada trecho vira um grupo de LOD: as árvores de perto (copa de 8 bolas) e as de longe (uma bola só), e o detalhe
+  // cada trecho vira um grupo de LOD: as árvores de perto (todos os ramos) e as de longe (um em cada quatro), e o detalhe
   // do teto e das sacadas, que some longe. Quem decide é o otimiza.js, pela distância da câmera.
   const LODS = [];
   for (const [, t] of trechos) {
-    const lod = { x: t.cx, z: t.cz, perto: [], longe: [], det: [] };
+    const lod = { x: t.cx, z: t.cz, perto: [], longe: [], det: [], sombra: [] };
     malhaDe(t.predio, M_.predio); malhaDe(t.trim, M_.trim); malhaDe(t.teto, M_.teto); malhaDe(t.telha, M_.telha); malhaDe(t.concreto, M_.concreto);
     [malhaDe(t.det, M_.teto), malhaDe(t.detc, M_.concreto)].forEach(o => o && lod.det.push(o));
     malhaDe(t.calcada, M_.calcada, false); malhaDe(t.asfalto, M_.asfalto, false); malhaDe(t.pave, M_.pave, false);
-    t.arv.forEach((lista, k) => {
-      if (!lista.length) return;
-      const n = lista.length;
-      const iT = new THREE.InstancedMesh(formas[k].gT, M_.casca, n), iC = new THREE.InstancedMesh(formas[k].gC, M_.flor, n);
-      const iTl = new THREE.InstancedMesh(formas[k].gTl, M_.casca, n), iCl = new THREE.InstancedMesh(formas[k].gCl, M_.flor, n);
-      lista.forEach(([x, z, e, cor, rot], i) => { q4.setFromAxisAngle(eixoY, rot); sv.setScalar(e); pv.set(x, CAL, z); mx.compose(pv, q4, sv); [iT, iC, iTl, iCl].forEach(o => o.setMatrixAt(i, mx)); iC.setColorAt(i, cor); iCl.setColorAt(i, cor); });
-      [iT, iC, iTl, iCl].forEach(o => o.computeBoundingSphere());
-      sombra(iT); sombra(iC); iTl.receiveShadow = iCl.receiveShadow = true; iTl.visible = iCl.visible = false;
-      cena.add(iT, iC, iTl, iCl); lod.perto.push(iT, iC); lod.longe.push(iTl, iCl);
-    });
+    const porForma = {};
+    t.arv.forEach((lista, k) => lista.forEach(a => { const n = qualForma(a[0], a[1], k, a[3]); (porForma[n] = porForma[n] || []).push(a); }));
+    for (const nome in porForma) {
+      const lista = porForma[nome], F = formaArvore(nome), n = lista.length;
+      const iT = new THREE.InstancedMesh(F.gT, M_.casca, n), iC = new THREE.InstancedMesh(F.gC, M_.ramos, n);
+      const iTl = new THREE.InstancedMesh(F.gTl, M_.casca, n), iCl = new THREE.InstancedMesh(F.gCl, M_.ramos, n), iS = new THREE.InstancedMesh(F.gS, M_.casca, n);
+      lista.forEach(([x, z, e, cor, rot], i) => { q4.setFromAxisAngle(eixoY, rot); sv.setScalar(e); pv.set(x, CAL, z); mx.compose(pv, q4, sv); [iT, iC, iTl, iCl, iS].forEach(o => o.setMatrixAt(i, mx)); iC.setColorAt(i, cor); iCl.setColorAt(i, cor); });
+      [iT, iC, iTl, iCl, iS].forEach(o => o.computeBoundingSphere());
+      sombra(iT); sombraRala(sombra(iC)); iTl.receiveShadow = iCl.receiveShadow = true; iTl.visible = iCl.visible = iS.visible = false;
+      cena.add(iT, iC, iTl, iCl, iS); lod.perto.push(iT, iC); lod.longe.push(iTl, iCl); lod.sombra.push(iTl, iS);
+    }
     LODS.push(lod);
     if (t.postes.length) {
       const iP = new THREE.InstancedMesh(postes, M_.ferro, t.postes.length), iL = new THREE.InstancedMesh(lampGeo, lampMat, t.postes.length);
@@ -763,7 +790,7 @@ function montaCidade(cena, T) {
   }
 
   return {
-    M: M_, mapaCv, lampMat, quadras, postes: POSTES, lods: LODS, arvores: ARVS_COR, formas,
+    M: M_, mapaCv, lampMat, quadras, postes: POSTES, lods: LODS, arvores: ARVS_COR,
     passo(t, noite) {
       const k = sstep(0.05, 0.6, noite);
       LUZ.uni.uNoiteLuz.value = k;

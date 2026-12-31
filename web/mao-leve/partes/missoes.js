@@ -134,9 +134,10 @@ function montaMundo() {
   const L = LUGARES;
   // o ipê grandão do Arthur Thomas, com o oco onde o bando guarda tudo
   {
-    const f = formasArvore()[1], e = 2.4, ox = 410, oz = 370;
-    const casca = cid.M.casca, flor = cid.M.flor.clone(); flor.color.set('#F2B705');
-    const tr = new THREE.Mesh(f.gT, casca), cp = new THREE.Mesh(f.gC, flor);
+    const f = formaArvore('ipezao'), e = 2.4, ox = 410, oz = 370;
+    const casca = cid.M.casca, tr = new THREE.Mesh(f.gT, casca), cp = new THREE.InstancedMesh(f.gC, cid.M.ramos, 1);
+    cp.setMatrixAt(0, new THREE.Matrix4()); cp.setColorAt(0, new THREE.Color('#F2B705'));
+    sombraRala(cp);
     [tr, cp].forEach(m => { m.scale.setScalar(e); m.position.set(ox, 0, oz); m.castShadow = m.receiveShadow = true; cena.add(m); });
     const buraco = new THREE.Mesh(new THREE.CircleGeometry(0.3, 20), new THREE.MeshBasicMaterial({ color: '#120A08' }));
     buraco.scale.set(1, 1.45, 1); buraco.position.set(ox, 2.45, oz + 0.58); cena.add(buraco);

@@ -3,8 +3,8 @@
 //   milhares de cópias da mesma peça, em blocos de 40 m. Cada bloco é um InstancedMesh só (uma chamada de desenho)
 //   e só os blocos perto do macaco ficam ligados. As cópias são sorteadas embaralhadas, então pra ter menos capim
 //   no celular basta desenhar as primeiras N (a densidade cai por igual).
-// - LOD (level of detail): a árvore perto tem a copa de oito bolas de 162 vértices; longe vira uma bola de 42 e um
-//   tronco de 5 lados. A platibanda, a caixa d'água e as sacadas da Gleba somem longe.
+// - LOD (level of detail): a árvore perto tem centenas de ramos de flor; longe fica um em cada quatro (maiores) e os galhos
+//   grossos com 4 lados. A platibanda, a caixa d'água e as sacadas da Gleba somem longe.
 // - Frustum culling: o three já não desenha o que tá fora da câmera; aqui cada bloco e cada trecho tem a esfera
 //   de contorno certa pra isso valer.
 // - Occlusion culling: a gente atrás de um prédio (visto da câmera) não é desenhada. Um raio da câmera até a cabeça
@@ -170,7 +170,7 @@ function oclusao() {
 }
 // ---- por quadro ----
 // as distâncias por nível: [leve, médio, bonito]
-const LOD_D = { arvore: [55, 80, 110], det: [90, 130, 180], capim: [32, 55, 85], dens: [0.3, 0.65, 1] };
+const LOD_D = { arvore: [36, 60, 95], det: [90, 130, 180], capim: [32, 55, 85], dens: [0.3, 0.65, 1] };
 function distCaixa(cx, cz, meia, x, z) { const dx = Math.max(Math.abs(x - cx) - meia, 0), dz = Math.max(Math.abs(z - cz) - meia, 0); return Math.hypot(dx, dz); }
 function otimiza(t) {
   VENTO.uVentoT.value = t;
@@ -190,6 +190,7 @@ function otimiza(t) {
     l.perto.forEach(o => { o.visible = perto; }); l.longe.forEach(o => { o.visible = !perto; });
     const dd = d < LOD_D.det[nv]; l.det.forEach(o => { o.visible = dd; });
   }
+  if (RAMOS_N.nv !== nv) { RAMOS_N.nv = nv; for (const k in FORMAS_ARV) cortaRamos(FORMAS_ARV[k].gC, RAMOS_N.copa[nv]); }
   const R = LOD_D.capim[nv] + ESP.tam * 0.71, dens = LOD_D.dens[nv];
   for (const b of ESP.blocos) {
     const lig = Math.hypot(b.x - alvo.x, b.z - alvo.z) < R;

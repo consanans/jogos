@@ -578,7 +578,7 @@ function montaLonge() {
   LONGE.cam = new THREE.OrthographicCamera(-LONGE.meia, LONGE.meia, LONGE.meia, -LONGE.meia, 10, 1300); LONGE.cam.layers.set(3);
   LONGE.mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   LONGE.mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('gl_FragColor = packDepthToRGBA( fragCoordZ );', `vec4 pz = fract(fragCoordZ * vec4(1.0, 256.0, 65536.0, 16777216.0)); pz -= pz.yzww * vec4(vec3(1.0 / 256.0), 0.0); gl_FragColor = pz * 256.0 / 255.0;`); };
-  const fora = new Set(); for (const l of cid.lods) { l.perto.forEach(o => fora.add(o)); l.det.forEach(o => fora.add(o)); l.longe.forEach(o => o.layers.enable(3)); }
+  const fora = new Set(); for (const l of cid.lods) { l.perto.forEach(o => fora.add(o)); l.det.forEach(o => fora.add(o)); l.sombra.forEach(o => o.layers.enable(3)); }
   cena.traverse(o => { if (o.isMesh && o.castShadow && !fora.has(o)) o.layers.enable(3); });
 }
 function sombraLonge() {
@@ -591,7 +591,7 @@ function sombraLonge() {
   LONGE.x = a.x; LONGE.z = a.z; LONGE.sol.copy(sd);
   const c = LONGE.cam; c.position.set(a.x + sd.x * 650, Math.max(sd.y, 0.05) * 650, a.z + sd.z * 650); c.lookAt(a.x, 0, a.z); c.updateMatrixWorld(true);
   N.uLongeM.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse).premultiply(BIAS_M);
-  const vis = []; for (const l of cid.lods) for (const o of l.longe) { vis.push(o, o.visible); o.visible = true; }
+  const vis = []; for (const l of cid.lods) for (const o of l.sombra) { vis.push(o, o.visible); o.visible = true; }
   const bg = cena.background, au = renderer.shadowMap.autoUpdate;
   cena.background = null; cena.overrideMaterial = LONGE.mat; renderer.shadowMap.autoUpdate = false;
   renderer.setRenderTarget(LONGE.rt); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(cena, c); renderer.setRenderTarget(null);
@@ -1014,6 +1014,7 @@ async function inicia() {
     T = await assaTexturas((i, n) => carregando(FRASES[i - 1] || 'Quase…', 0.05 + i / n * 0.55));
     carregando('Levantando Londrina…', 0.62); await new Promise(r => setTimeout(r, 0));
     matsGente(T);
+    await carregaRamos();
     cena = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(70, VW() / VH(), 0.06, 1700);
     cena.add(camera);

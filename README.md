@@ -56,6 +56,10 @@ Cada jogo web é uma página só, sem nada pra instalar.
   O povo também: `blender/gente.py` (usa as mesmas ferramentas do macaco.py) faz tronco de homem, de mulher e de
   barrigudo, cabeça de cabelo curto e comprido, braço, antebraço, mão, coxa, canela e sapato, medidos pra 1,70 m, e
   grava `partes/gente-dados.js`. Cada pessoa escala pela altura e pinta pele, camisa, calça, cabelo e sapato. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
+  As árvores: `blender/arvore.py` faz crescer o esqueleto por colonização de espaço, junta o tronco e os galhos grossos
+  num corpo só e fotografa cachos da flor do ipê, também modelada lá. Sai `partes/arvore-dados.js` com seis formas (duas de
+  calçada, duas de parque, o flamboyant e o ipezão do Arthur Thomas). A copa são ramos soltos (cartões recortados
+  pela foto, em cinza: a cor vem da instância); `RAMOS_N` em `cidade.js` diz quantos entram no desenho e na sombra.
   O céu (`ceu.js`): o ruído das nuvens é um cubo 3D de 64³ feito na placa de vídeo ao abrir; as nuvens somam vários
   quadros (acompanhando o giro da câmera), o mesmo céu com nuvem vira o mapa que vidro, lataria e lago refletem, e a
   sombra das nuvens entra na luz do sol de todo material (o `onBeforeCompile` do three passa por `sombraNuvem`). A
