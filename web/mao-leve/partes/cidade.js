@@ -125,6 +125,8 @@ const FIS = {
     let l = this.gradeA.get(k); if (!l) { l = []; this.gradeA.set(k, l); } l.push(a);
     return a;
   },
+  tiraCil(c) { this.cils.splice(this.cils.indexOf(c), 1); const l = this.grade.get(this.chave(Math.floor(c.x / this.cel), Math.floor(c.z / this.cel))); l.c.splice(l.c.indexOf(c), 1); },
+  tiraAnc(a) { const l = this.gradeA.get(this.chave(Math.floor(a.x / 24), Math.floor(a.z / 24))); l.splice(l.indexOf(a), 1); },
   // as caixas e os cilindros num raio (sem repetir)
   perto(x, z, r, fn) {
     const vis = new Set();
@@ -251,7 +253,7 @@ function geoRamos(d, f) {
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3, true));
-  g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
+  g.setIndex(new THREE.BufferAttribute(I, 1)); g.userData.copa = true; return g;
 }
 // Quantos ramos entram no desenho e na sombra, por nível. Os ramos vêm em ordem (primeiro a ponta de cada galho),
 // então cortar o fim da lista só deixa a copa mais arejada. A sombra é o que mais pesa: vai com uma parte deles.
@@ -268,7 +270,7 @@ function formaArvore(nome) {
   const f = ARVORE_DADOS.formas[nome];
   // a sombra que ela faz de longe: uma bola achatada (o mapa grosso da cidade não lê a foto dos ramos)
   const gS = new THREE.IcosahedronGeometry(1, 1); gS.scale(f.rx * 0.92, f.rz * 0.9, f.rx * 0.92); gS.translate(0, f.centro, 0);
-  return FORMAS_ARV[nome] = { H: f.H, gT: geoMadeira(f.t), gTl: geoMadeira(f.tl), gC: geoRamos(f.r, f), gCl: geoRamos(f.rl, f), gS };
+  return FORMAS_ARV[nome] = { H: f.H, rx: f.rx, rz: f.rz, centro: f.centro, gT: geoMadeira(f.t), gTl: geoMadeira(f.tl), gC: geoRamos(f.r, f), gCl: geoRamos(f.rl, f), gS };
 }
 // qual forma: as pequenas da calçada, as grandes do parque, e o vermelho sempre flamboyant. Sai da posição, não do sorteio
 const VERMELHO_ARV = new THREE.Color('#E2431F');
@@ -278,7 +280,9 @@ function matRamos() {
   const m = new THREE.MeshStandardMaterial({ map: FOTO_RAMOS, vertexColors: true, roughness: 0.85, side: THREE.DoubleSide, alphaTest: 0.36, alphaToCoverage: true });
   comSSS(m, '#FFE0A0', 0.8);
   comVento(m, 0.007);
-  return encadeia(m, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); }, 'ramos');
+  return encadeia(m, sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+    // colado na câmera o ramo se desfaz em pontinhos: a câmera passa pela copa sem um cartão tampar a tela
+    .replace('#include <alphatest_fragment>', `{ float dv = length(vViewPosition); if (dv < 2.6 && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > smoothstep(0.9, 2.6, dv)) discard; }\n#include <alphatest_fragment>`); }, 'ramos');
 }
 
 // ---- a luz assada no chão (light baking) ----
@@ -453,7 +457,7 @@ function montaCidade(cena, T) {
       // as torres da Gleba: altas e finas, com praça embaixo (e a sacada em todo andar)
       const n = r() < 0.5 ? 1 : 2;
       for (let k = 0; k < n; k++) {
-        const s = 16 + r() * 6, h = 70 + r() * 75, cx = n === 1 ? q.x0 + W / 2 : q.x0 + 12 + s / 2 + k * (W - 24 - s), cz = q.z0 + W / 2 + (r() - 0.5) * 8;
+        const s1 = 16 + r() * 6, s = n === 2 ? Math.min(s1, (W - 16) / 2) : s1, h = 70 + r() * 75, cx = n === 1 ? q.x0 + W / 2 : q.x0 + 5 + s / 2 + k * (W - 10 - s), cz = q.z0 + W / 2 + (r() - 0.5) * 8;
         const cor = PASTEL[(r() * PASTEL.length) | 0];
         predio(t, cx - s / 2, cz - s / 2, cx + s / 2, cz + s / 2, h, cor, true);
         for (let y = 6.4; y < h - 3; y += 3.2) { t.detc.caixa(cx - s / 2 + 1, y, cz + s / 2, cx + s / 2 - 1, y + 0.18, cz + s / 2 + 1.4, C3('#E8E2DA'), 2); t.detc.caixa(cx - s / 2 + 1, y + 0.18, cz + s / 2 + 1.32, cx + s / 2 - 1, y + 1.1, cz + s / 2 + 1.4, C3('#9FB6D6'), 2); }
@@ -491,11 +495,31 @@ function montaCidade(cena, T) {
   const ESP_RUA = ['#F2B705', '#FFC93C', '#E8559B', '#FF7FB5', '#8F63D2', '#A884E8', '#E2431F', '#F4EDE4'].map(h => new THREE.Color(h));
   const poeArvore = (x, z, k, esc, cor) => {
     const t = trecho(x, z);
-    t.arv[k].push([x, z, esc, cor || ESP_RUA[(r() * ESP_RUA.length) | 0], r() * TAU]);
+    const reg = { t, k, a: [x, z, esc, cor || ESP_RUA[(r() * ESP_RUA.length) | 0], r() * TAU, 1] }; ARV_REG.push(reg);
     const H = (k ? 3.6 : 2.8) * esc;
     const cil = FIS.poeCil(x, z, 0.28 * esc, H, { tipo: 'arvore' }); cil.topo = H + 1.0 * esc; cil.topoR = 1.1 * esc;
-    FIS.poeAnc(x + (r() - 0.5), H + 1.2 * esc, z + (r() - 0.5), 'galho');
-    FIS.poeAnc(x + (r() < 0.5 ? -1.6 : 1.6) * esc, H + 0.9 * esc, z, 'galho');
+    reg.cil = cil;
+    reg.ancs = [FIS.poeAnc(x + (r() - 0.5), H + 1.2 * esc, z + (r() - 0.5), 'galho'), FIS.poeAnc(x + (r() < 0.5 ? -1.6 : 1.6) * esc, H + 0.9 * esc, z, 'galho')];
+  };
+  // Depois da cidade pronta, cada árvore confere o lugar dela: tronco dentro de parede, em cima de outro tronco ou no
+  // meio da trilha sai; copa que ia entrar no prédio encolhe até caber no vão.
+  const ARV_REG = [];
+  const assentaArvores = () => {
+    const tira = new Set();
+    for (const g of ARV_REG) {
+      const [x, z, e] = g.a, c = g.cil; let mal = !!naAgua(x, z);
+      FIS.perto(x, z, 2, (o, t) => {
+        if (mal || o === c) return;
+        if (t === 'b') { if (o.tipo !== 'borda' && o.y1 > 0.7 && o.y0 < 2 && x > o.x0 - c.r && x < o.x1 + c.r && z > o.z0 - c.r && z < o.z1 + c.r) mal = true; }
+        else if (!tira.has(o) && Math.hypot(o.x - x, o.z - z) < o.r + c.r + 0.7) mal = true;
+      });
+      for (const [ax, az, bx, bz] of L.arthur.trilhas) if (distSeg(x, z, ax, az, bx, bz)[0] < 2 + c.r) mal = true;
+      if (mal) { tira.add(c); FIS.tiraCil(c); g.ancs.forEach(a => FIS.tiraAnc(a)); continue; }
+      const f = formaArvore(qualForma(x, z, g.k, g.a[3])), R = (f.rx + 0.6) * e, y0 = (f.H + 0.1) * e, y1 = (f.centro + f.rz) * e; let d = R;
+      FIS.perto(x, z, R, (o, t) => { if (t !== 'b' || o.tipo === 'borda' || o.y1 < y0 || o.y0 > y1) return; d = Math.min(d, Math.hypot(Math.max(o.x0 - x, 0, x - o.x1), Math.max(o.z0 - z, 0, z - o.z1))); });
+      g.a[5] = clamp(d / R, 0.4, 1);
+      g.t.arv[g.k].push(g.a);
+    }
   };
   const POSTES = [];
   const poePoste = (x, z) => { const t = trecho(x, z); t.postes.push([x, z]); POSTES.push([x + 1.2, z]); FIS.poeCil(x, z, 0.14, 6.2, { tipo: 'poste' }); FIS.poeAnc(x, 6.3, z, 'poste'); };
@@ -540,7 +564,7 @@ function montaCidade(cena, T) {
       poeArvore(x, z, k, esc);
     }
     // as trilhas de terra roxa
-    L.arthur.trilhas = [[300, 300, 410, 370], [410, 370, 490, 300], [410, 370, 360, 490], [410, 370, 470, 470], [300, 420, 380, 440]];
+    L.arthur.trilhas = [[300, 300, 410, 370], [410, 370, 490, 300], [410, 370, 356, 420], [356, 420, 360, 490], [410, 370, 462, 410], [462, 410, 470, 470], [300, 420, 356, 420]];
     for (const [ax, az, bx, bz] of L.arthur.trilhas) {
       const L2 = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L2, dz = (bz - az) / L2, nx = dz * 1.7, nz = -dx * 1.7, y = 0.045;
       extra.terra.quad([ax + nx - dx, y, az + nz - dz], [ax - nx - dx, y, az - nz - dz], [bx - nx + dx, y, bz - nz + dz], [bx + nx + dx, y, bz + nz + dz], [0, 1, 0], [[0, 0], [3.4 / 8, 0], [3.4 / 8, (L2 + 2) / 8], [0, (L2 + 2) / 8]], BRANCO);
@@ -619,6 +643,7 @@ function montaCidade(cena, T) {
       const x = cx - 30 + n * 30, z = cz;
       extra.concreto.chao(x - 9, z - 15, x + 9, z + 15, 0.03, C3('#C2B8AE'), 2);
       extra.branco.caixa(x - 9, 0.03, z - 0.06, x + 9, 0.04, z + 0.06, BRANCO, 1);
+      for (const s of [-1, 1]) for (const l of [-1.55, 1.55]) FIS.poeCil(x + l, z + s * 15, 0.07, 2.05, { tipo: 'trave' });
       for (const s of [-1, 1]) { extra.branco.caixa(x - 1.6, 0, z + s * 15 - 0.05, x - 1.5, 2, z + s * 15 + 0.05, BRANCO, 1); extra.branco.caixa(x + 1.5, 0, z + s * 15 - 0.05, x + 1.6, 2, z + s * 15 + 0.05, BRANCO, 1); extra.branco.caixa(x - 1.6, 1.95, z + s * 15 - 0.05, x + 1.6, 2.05, z + s * 15 + 0.05, BRANCO, 1); }
     }
     for (let s = 0; s < 24; s++) { const t = s / 24 * TAU; poePoste(cx + Math.cos(t) * (a + 2), cz + Math.sin(t) * (b + 2)); if (s % 2) poeArvore(cx + Math.cos(t) * (a + 8), cz + Math.sin(t) * (b + 8), 1, 1.2); }
@@ -651,6 +676,7 @@ function montaCidade(cena, T) {
     }
     L.estadio.topo = { ra: a - 30 + 7 * 3.2 + 1.6, rb: b - 30 + 7 * 3.2 + 1.6, y: 0.6 + 7 * 1.6 };
     extra.terra.chao(cx - 52, cz - 34, cx + 52, cz + 34, 0.045, C3('#E0B860'), 14);
+    for (const s of [-1, 1]) for (const l of [-3.6, 3.6]) FIS.poeCil(cx + s * 50, cz + l, 0.12, 2.5, { tipo: 'trave' });
     for (const s of [-1, 1]) { extra.branco.caixa(cx + s * 50 - 0.1, 0, cz - 3.7, cx + s * 50 + 0.1, 2.4, cz - 3.5, BRANCO, 1); extra.branco.caixa(cx + s * 50 - 0.1, 0, cz + 3.5, cx + s * 50 + 0.1, 2.4, cz + 3.7, BRANCO, 1); extra.branco.caixa(cx + s * 50 - 0.1, 2.3, cz - 3.7, cx + s * 50 + 0.1, 2.5, cz + 3.7, BRANCO, 1); }
     L.estadio.refletores = [];
     for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
@@ -702,7 +728,7 @@ function montaCidade(cena, T) {
     extra.branco.caixa(cx - 12, 0, cz - 2, cx + 12, 0.9, cz + 6, C3('#E0D8CE'), 2);
     FIS.poeCaixa(cx - 12, 0, cz - 2, cx + 12, 0.9, cz + 6, { tipo: 'palco' });
     FIS.poeCaixa(cx - 13, 0, cz - 13, cx + 13, 12, cz - 1, { tipo: 'concha' });
-    for (let f = 0; f < 6; f++) for (let s = -3; s <= 3; s++) { if (!s) continue; extra.madeira.caixa(cx + s * 3.4 - 1.4, 0.42, cz + 12 + f * 2.2, cx + s * 3.4 + 1.4, 0.48, cz + 12.5 + f * 2.2, C3('#C08A5A'), 1); }
+    for (let f = 0; f < 6; f++) for (let s = -3; s <= 3; s++) { if (!s) continue; extra.madeira.caixa(cx + s * 3.4 - 1.4, 0.42, cz + 12 + f * 2.2, cx + s * 3.4 + 1.4, 0.48, cz + 12.5 + f * 2.2, C3('#C08A5A'), 1); FIS.poeCaixa(cx + s * 3.4 - 1.4, 0, cz + 12 + f * 2.2, cx + s * 3.4 + 1.4, 0.48, cz + 12.5 + f * 2.2, { tipo: 'banco' }); }
     FIS.poeAnc(cx, 13.4, cz - 6, 'quina'); FIS.poeAnc(cx - 9, 9.5, cz - 6, 'quina'); FIS.poeAnc(cx + 9, 9.5, cz - 6, 'quina');
     L.bosque.concha = { x: cx, z: cz, topo: { x: cx, y: 13.5, z: cz - 7 }, palco: { x: cx, y: 0.9, z: cz + 2 } };
     const rb = rng(55);
@@ -717,6 +743,7 @@ function montaCidade(cena, T) {
     L.gleba.sacada = { x: viz.x, y: 6.4 + 3.2 * 12 + 0.2, z: viz.z + viz.s / 2 + 0.7 };
   }
 
+  assentaArvores();
   // ---- junta tudo em malhas ----
   const malhaDe = (m, mat, sombraSim = true) => { if (m.vazio()) return null; const o = quantiza(new THREE.Mesh(m.geo(), mat)); if (sombraSim) sombra(o); else o.receiveShadow = true; cena.add(o); return o; };
   const postes = (() => {
@@ -740,7 +767,7 @@ function montaCidade(cena, T) {
       const lista = porForma[nome], F = formaArvore(nome), n = lista.length;
       const iT = new THREE.InstancedMesh(F.gT, M_.casca, n), iC = new THREE.InstancedMesh(F.gC, M_.ramos, n);
       const iTl = new THREE.InstancedMesh(F.gTl, M_.casca, n), iCl = new THREE.InstancedMesh(F.gCl, M_.ramos, n), iS = new THREE.InstancedMesh(F.gS, M_.casca, n);
-      lista.forEach(([x, z, e, cor, rot], i) => { q4.setFromAxisAngle(eixoY, rot); sv.setScalar(e); pv.set(x, CAL, z); mx.compose(pv, q4, sv); [iT, iC, iTl, iCl, iS].forEach(o => o.setMatrixAt(i, mx)); iC.setColorAt(i, cor); iCl.setColorAt(i, cor); });
+      lista.forEach(([x, z, e, cor, rot, cabe], i) => { q4.setFromAxisAngle(eixoY, rot); sv.set(e * cabe, e, e * cabe); pv.set(x, CAL, z); mx.compose(pv, q4, sv); [iT, iC, iTl, iCl, iS].forEach(o => o.setMatrixAt(i, mx)); iC.setColorAt(i, cor); iCl.setColorAt(i, cor); });
       [iT, iC, iTl, iCl, iS].forEach(o => o.computeBoundingSphere());
       sombra(iT); sombraRala(sombra(iC)); iTl.receiveShadow = iCl.receiveShadow = true; iTl.visible = iCl.visible = iS.visible = false;
       cena.add(iT, iC, iTl, iCl, iS); lod.perto.push(iT, iC); lod.longe.push(iTl, iCl); lod.sombra.push(iTl, iS);

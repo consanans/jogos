@@ -56,6 +56,10 @@ Cada jogo web é uma página só, sem nada pra instalar.
   O povo também: `blender/gente.py` (usa as mesmas ferramentas do macaco.py) faz tronco de homem, de mulher e de
   barrigudo, cabeça de cabelo curto e comprido, braço, antebraço, mão, coxa, canela e sapato, medidos pra 1,70 m, e
   grava `partes/gente-dados.js`. Cada pessoa escala pela altura e pinta pele, camisa, calça, cabelo e sapato. Teste no Playwright (`teste.cjs`, 88 ok, computador e celular;
+  Ninguém passa por dentro de nada: `teste-dentro.cjs` mede, na cidade andando, quem entra em quem (copa em parede, carro
+  em carro, gente em tronco, câmera em prédio, rabo no chão) e falha se voltar. Os carros guardam distância, dão a vez no
+  cruzamento (`CARRO.cruz`) e fazem o retorno em arco; o povo desvia (`desviaPovo`); cada árvore confere o lugar dela
+  no fim da montagem (`assentaArvores`); a câmera de cima sobe por cima do prédio que tá atrás do macaco.
   As árvores: `blender/arvore.py` faz crescer o esqueleto por colonização de espaço, junta o tronco e os galhos grossos
   num corpo só e fotografa cachos da flor do ipê, também modelada lá. Sai `partes/arvore-dados.js` com seis formas (duas de
   calçada, duas de parque, o flamboyant e o ipezão do Arthur Thomas). A copa são ramos soltos (cartões recortados

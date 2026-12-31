@@ -29,7 +29,17 @@ function chaoEm(x, z, y) {
     const top = o.topo !== undefined ? o.topo : o.h, rr = o.topoR || o.r + 0.18;
     if (top <= y + DEGRAU && top > h && Math.hypot(x - o.x, z - o.z) < rr) h = top;
   });
+  // o capô e o teto dos carros também são chão
+  if (y > 0.5) { const hc = tetoCarro(x, z, y); if (hc > h) h = hc; }
   return h;
+}
+// a caixa do prédio esticada por um raio: em que ponto da reta a -> a + d ela é furada (1 = não fura)
+function furaCaixa(b, ax, ay, az, dx, dy, dz, r) {
+  // quem já tá encostado na parede não conta a folga (senão a câmera grudava no macaco)
+  const fora = Math.max(b.x0 - ax, ax - b.x1, b.y0 - ay, ay - b.y1, b.z0 - az, az - b.z1); if (fora <= 0) return 1; if (fora < r) r = fora * 0.9;
+  let t0 = 0, t1 = 1;
+  const eixo = (a, d, mn, mx) => { if (Math.abs(d) < 1e-9) return a > mn && a < mx; let ta = (mn - a) / d, tb = (mx - a) / d; if (ta > tb) { const q = ta; ta = tb; tb = q; } t0 = Math.max(t0, ta); t1 = Math.min(t1, tb); return t0 <= t1; };
+  return eixo(ax, dx, b.x0 - r, b.x1 + r) && eixo(ay, dy, b.y0 - r, b.y1 + r) && eixo(az, dz, b.z0 - r, b.z1 + r) ? t0 : 1;
 }
 const CONTATOS = [];
 function colide(P, raio = R, alt = ALT, chao = true) {
@@ -312,6 +322,7 @@ function larga(semEmbalo) {
 // ---------- a câmera ----------
 const olho = V0(), camAlvo = V0();
 let fovAtual = 82, rolar = 0;
+const CAM = { caixas: [], sobe: 0, k: 1, E: { dx: 0, dy: 0, dz: 0, t: 1 } };
 function camera3(dt) {
   const P = S.p, W = VW(), H = VH(), asp = W / H;
   if (S.demo) {
@@ -354,22 +365,38 @@ function camera3(dt) {
     const deCima = AJ.cam === 3, pBaixo = deCima ? -0.22 : -0.08, sobe = clamp((P.pitch - pBaixo) / 0.9, 0, 1);
     frenteDe(P.yaw, Math.min(P.pitch, pBaixo), fwd);
     const dist = ((deCima ? AJ.dist : 3.4) + clamp(sp * (deCima ? 0.08 : 0.04), 0, deCima ? 3 : 1.2)) * (1 - sobe * 0.35);
-    let k = 1;
-    if (!deCima) {
-      // a câmera de trás não entra na parede: anda do macaco pra trás e para antes de furar
-      for (let i = 1; i <= 10; i++) {
-        const t = i / 10, x = camAlvo.x - fwd.x * dist * t, y = camAlvo.y - fwd.y * dist * t + 0.35 * t, z = camAlvo.z - fwd.z * dist * t;
-        let bate = y < baseChao(x, z) + 0.15;
-        if (!bate) FIS.perto(x, z, 0.3, (o, kk) => { if (bate || kk !== 'b' || o.tipo === 'borda') return; if (x > o.x0 - 0.2 && x < o.x1 + 0.2 && z > o.z0 - 0.2 && z < o.z1 + 0.2 && y > o.y0 - 0.2 && y < o.y1 + 0.2) bate = true; });
-        if (bate) { k = Math.max(0.12, (i - 1) / 10); break; }
+    // a câmera nunca entra em parede. A de cima, com prédio atrás do macaco, sobe por cima dele (inclina mais pra baixo)
+    // até achar um vão; a de trás chega mais perto. As duas voltam macias pro lugar.
+    const caixas = CAM.caixas; caixas.length = 0;
+    FIS.perto(camAlvo.x, camAlvo.z, dist + 0.5, (o, kk) => { if (kk === 'b' && o.tipo !== 'borda' && o.y1 > camAlvo.y - 0.3) caixas.push(o); });
+    // Pra cada inclinação: onde a câmera ficaria. Furou uma parede, ela escorrega pra fora da face mais perto do macaco
+    // (o macaco sai um pouco do meio da tela, mas a distância se mantém); se nem assim, chega mais perto.
+    const E = CAM.E, ve = p => {
+      frenteDe(P.yaw, p, fwd); let dx = -fwd.x * dist, dy = -fwd.y * dist + (deCima ? 0 : 0.35), dz = -fwd.z * dist, desliza = 0;
+      for (let v = 0; v < 3; v++) {
+        let pior = null, pt = 1;
+        for (const b of caixas) { const t = furaCaixa(b, camAlvo.x, camAlvo.y, camAlvo.z, dx, dy, dz, 0.36); if (t < pt) { pt = t; pior = b; } }
+        if (!pior) break;
+        const f = [pior.x0 - camAlvo.x, camAlvo.x - pior.x1, pior.z0 - camAlvo.z, camAlvo.z - pior.z1], q = f.indexOf(Math.max(...f)); if (f[q] <= 0) break;
+        const vai = Math.max(0, f[q] - Math.min(0.37, f[q] * 0.92)), a = q < 2 ? dx : dz, n = clamp(a, q % 2 ? -vai : -1e9, q % 2 ? 1e9 : vai);
+        desliza += Math.abs(a - n); if (q < 2) dx = n; else dz = n;
       }
-    } else {
-      // de cima ela nunca fura o chão; prédio no caminho fica transparente por dentro e o macaco aparece em rosa
-      const cy = camAlvo.y - fwd.y * dist;
-      if (cy < baseChao(camAlvo.x - fwd.x * dist, camAlvo.z - fwd.z * dist) + 1) k = Math.max(0.3, (camAlvo.y - 1) / Math.max(0.01, -fwd.y * dist + camAlvo.y));
-    }
-    camera.position.set(camAlvo.x - fwd.x * dist * k, camAlvo.y - fwd.y * dist * k + (deCima ? 0 : 0.35 * k), camAlvo.z - fwd.z * dist * k);
+      let t = 1; for (const b of caixas) t = Math.min(t, furaCaixa(b, camAlvo.x, camAlvo.y, camAlvo.z, dx, dy, dz, 0.33));
+      const cy = baseChao(camAlvo.x + dx * t, camAlvo.z + dz * t) + (deCima ? 0.6 : 0.3); if (dy < 0 && camAlvo.y + dy * t < cy) t = Math.min(t, Math.max(0.1, (camAlvo.y - cy) / -dy));
+      E.dx = dx; E.dy = dy; E.dz = dz; E.t = t; return (1 - t) * 3 + desliza / dist;
+    };
+    const p0 = Math.min(P.pitch, pBaixo);
+    let alvo = 0;
+    if (caixas.length && ve(p0) > 0.08) { let bt = 1e9; for (let i = 0; i <= 8; i++) { const o = Math.max(-1.47 - p0, -i * 0.16), c = ve(p0 + o); if (c < bt - 0.02) { bt = c; alvo = o; } if (c < 0.14) break; } }
+    CAM.sobe = lerp(CAM.sobe, alvo, 1 - Math.exp(-dt * 7));
+    if (Math.abs(CAM.sobe) > 0.002) camera.rotation.x += CAM.sobe;
+    ve(p0 + CAM.sobe);
+    CAM.k = E.t < CAM.k ? E.t : lerp(CAM.k, E.t, 1 - Math.exp(-dt * 5));
+    camera.position.set(camAlvo.x + E.dx * CAM.k, camAlvo.y + E.dy * CAM.k, camAlvo.z + E.dz * CAM.k);
   } else camera.position.copy(olho);
+  // o corte de perto: longe do olho dá pra ser maior, e aí o chão, a faixa e a calçada lá longe não brigam (piscam) mais
+  const perto = AJ.cam === 1 ? 0.06 : 0.2;
+  if (camera.near !== perto) { camera.near = perto; camera.updateProjectionMatrix(); }
   camera.updateMatrixWorld();
   if (AJ.cam !== 1 && (quadroN & 3) === 0) { tmp2.set(P.p.x, P.p.y + 0.45, P.p.z); tampado = !visivel(camera.position, tmp2); }
 }
@@ -430,9 +457,27 @@ function poseBracos(dt, t) {
 
 // ---------- o macaco visto de fora (terceira pessoa) ----------
 const qM = new THREE.Quaternion(), mM = new THREE.Matrix4(), vM1 = V0(), vM2 = V0(), vM3 = V0(), EIXO_Y = new THREE.Vector3(0, 1, 0);
+// o rabo não fura o chão: gomo por gomo, se a ponta dele ficaria embaixo do piso, o gomo dobra o que falta pra cima
+const rb1 = V0(), rb2 = V0(), rbX = V0();
+function raboNoChao(U, y) {
+  const L = U.rabo, n = L.length;
+  L[0].parent.updateWorldMatrix(true, false);
+  for (let i = 0; i < n; i++) {
+    const g = L[i], prox = L[i + 1]; 
+    for (let v = 0; v < 3; v++) {
+      g.updateMatrix(); g.matrixWorld.multiplyMatrices(g.parent.matrixWorld, g.matrix);
+      rb1.setFromMatrixPosition(g.matrixWorld); rb2.copy(prox ? prox.position : L[n - 1].position).applyMatrix4(g.matrixWorld);
+      const falta = y + 0.045 - rb2.y; if (falta <= 0.002) break;
+      rbX.setFromMatrixColumn(g.matrixWorld, 0).normalize(); rb2.sub(rb1);
+      const sobe = rbX.z * rb2.x - rbX.x * rb2.z;   // quanto a ponta sobe por radiano
+      if (Math.abs(sobe) < 0.01) { g.rotation.x += 0.25; continue; }
+      g.rotation.x += clamp(falta / sobe, -0.7, 0.7);
+    }
+  }
+}
 function poseMacaco3(dt, t) {
   const P = S.p, U = mac3.userData;
-  mac3.visible = AJ.cam !== 1 && !S.demo && !(P.inv > 0 && Math.floor(P.inv * 10) % 2 === 0);
+  mac3.visible = AJ.cam !== 1 && !S.demo && camera.position.distanceTo(tmp3.set(P.p.x, P.p.y + 0.5, P.p.z)) > 0.75 && !(P.inv > 0 && Math.floor(P.inv * 10) % 2 === 0);
   if (!mac3.visible) return;
   const lerpR = (o, x, y, z, k = 0.35) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.y += (y - o.rotation.y) * k; o.rotation.z += (z - o.rotation.z) * k; };
   const hs = Math.hypot(P.v.x, P.v.z);
@@ -445,6 +490,9 @@ function poseMacaco3(dt, t) {
   mM.makeBasis(dirX, up, vM2); qM.setFromRotationMatrix(mM);
   mac3.quaternion.slerp(qM, 1 - Math.exp(-dt * 12));
   mac3.position.set(P.p.x, P.p.y + 0.5, P.p.z);
+  // na parede, o corpo fica um palmo pra fora (a mão e o pé encostam, não entram); correndo, um dedo mais alto
+  if (P.estado === 'escala' && P.esc) { const kf = P.esc.t === 'c' ? -0.03 : 0.11; mac3.position.x += P.esc.nx * kf; mac3.position.z += P.esc.nz * kf; }
+  else if (P.chao && hs > 0.5) mac3.position.y += 0.05;
   const c = Math.sin(P.fase * 2);
   if (P.preso > 0) {
     lerpR(U.bE.a, 0, 0, -2.6 + Math.sin(t * 20) * 0.5, 0.6); lerpR(U.bD.a, 0, 0, 2.6 - Math.sin(t * 20) * 0.5, 0.6);
@@ -476,6 +524,7 @@ function poseMacaco3(dt, t) {
   U.corpo.rotation.x += (rx - U.corpo.rotation.x) * 0.3;
   U.pesc.rotation.x = -U.corpo.rotation.x * 0.7 + Math.sin(t * 2.3) * 0.05;
   U.rabo.forEach((g, i) => { g.rotation.x = (i === 0 ? -1.9 : -(0.18 + i * 0.03)) + Math.sin(t * 4 - i * 0.6) * 0.14; g.rotation.z = Math.sin(t * 3 - i * 0.5) * 0.08; });
+  if (P.chao || P.estado === 'chao') raboNoChao(U, P.p.y);
   U.costas.children.forEach((o, i) => { o.rotation.z = Math.sin(t * 5 + i) * 0.15; });
 }
 

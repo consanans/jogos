@@ -97,7 +97,7 @@ const POS_FRAG = /* glsl */`
 ${POS_COMUM}
 uniform sampler2D tCor, tAO, tVol, tBloom; uniform mat4 uPrevVP; uniform vec2 uRes, uPxAO;
 uniform float uBlur, uExpo, uTempo, uDens, uVinheta, uTemAO, uTemVol, uVol, uVolMax, uBloom, uDof, uFoco, uDofR;
-uniform vec3 uSol, uCorSol, uNevoa, uLift, uGamma, uGain, uSolUv; uniform float uSat, uContr, uLente; uniform sampler2D tCeu;
+uniform vec3 uSol, uCorSol, uNevoa, uLift, uGamma, uGain, uSolUv; uniform float uSat, uContr, uLente, uPertoZ; uniform sampler2D tCeu;
 varying vec2 vUv; varying float vVis;
 float disco(vec2 p, float r){ return smoothstep(r, r * 0.82, length(p)); }
 vec3 aces(vec3 x){ return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
@@ -145,7 +145,7 @@ void main(){
       for (int i = 0; i < 5; i++){
         vec2 o = i == 0 ? vec2(0.0) : vec2(i < 3 ? -1.0 : 1.0, mod(float(i), 2.0) < 0.5 ? -1.0 : 1.0) * uPxAO;
         float zs = texture2D(tProf, vUv + o).x;
-        float k = 1.0 / (1.0 + abs(zs - z) * 4000.0);
+        float k = 1.0 / (1.0 + abs(zs - z) * uPertoZ);
         ao += texture2D(tAO, vUv + o).r * k; wa += k;
       }
       col *= mix(1.0, ao / wa, 0.85);
@@ -209,7 +209,7 @@ class Pos {
       uDof: { value: 0 }, uFoco: { value: 9 }, uDofR: { value: 0.0042 },
       uCam: { value: new THREE.Vector3() }, uSol: { value: new THREE.Vector3() }, uCorSol: { value: C() }, uNevoa: { value: C() },
       uLift: { value: new THREE.Vector3(0, 0, 0) }, uGamma: { value: new THREE.Vector3(1, 1, 1) }, uGain: { value: new THREE.Vector3(1, 1, 1) }, uSat: { value: 1 }, uContr: { value: 1 },
-      tCeu: { value: null }, uSolUv: { value: new THREE.Vector3() }, uLente: { value: 1 },
+      tCeu: { value: null }, uSolUv: { value: new THREE.Vector3() }, uLente: { value: 1 }, uPertoZ: { value: 4000 },
     };
     const U = this.uni;
     const mat = (frag, uni, vert) => new THREE.ShaderMaterial({ vertexShader: vert || CEU_VERT, fragmentShader: frag, uniforms: uni, depthTest: false, depthWrite: false });
@@ -259,7 +259,7 @@ class Pos {
     // obturador de meio quadro, igual em 30 ou 120 quadros por segundo
     U.uBlur.value = this.blurLiga ? clamp((1 / 60) / Math.max(dt, 1e-3), 0.3, 2.5) * 0.55 * (this.blurForca || 1) : 0;
     U.uTempo.value = tempo;
-    U.uCam.value.copy(camera.position);
+    U.uCam.value.copy(camera.position); U.uPertoZ.value = 4000 * 0.06 / camera.near;
     // onde o sol cai na tela (z > 0 só quando ele tá na frente da câmera)
     const s4 = this.v4.set(U.uSol.value.x, U.uSol.value.y, U.uSol.value.z, 0).applyMatrix4(this.vp);
     if (s4.w > 0.01 && U.uSol.value.y > -0.03) U.uSolUv.value.set(s4.x / s4.w * 0.5 + 0.5, s4.y / s4.w * 0.5 + 0.5, 1); else U.uSolUv.value.z = 0;
