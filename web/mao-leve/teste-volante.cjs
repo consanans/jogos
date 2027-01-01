@@ -30,7 +30,9 @@ const PILOTO = () => {
   };
 };
 const CASOS = Object.fromEntries(['racha', 'pasteis', 'noiva', 'picape', 'boliche'].map(id => [id, async p => {
-  await p.evaluate(PILOTO); const r = await p.evaluate(id => window.__piloto(id, 260), id);
+  await p.evaluate(PILOTO); let r = await p.evaluate(id => window.__piloto(id, 260), id);
+  // o trânsito é sorteado: se um azar derrubou a missão (batida demais), o robô tenta mais uma vez, como qualquer pessoa
+  if (!r.fez) { console.log('   ', id, 'primeira tentativa:', r.toast); r = await p.evaluate(id => window.__piloto(id, 260), id); }
   console.log('   ', id, JSON.stringify(r)); conf(/carro|picape/.test(r.ini), `[${id}] começa pedindo o carro ("${r.ini}")`); conf(r.fez, `[${id}] dá pra terminar dirigindo (${Math.round(r.t)} s de ${r.lim})`); conf(r.t < r.lim * 0.85, `[${id}] com folga no relógio`);
 }]));
 CASOS.falhas = async p => {

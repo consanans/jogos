@@ -207,6 +207,13 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
 .ficha{margin:10px 0 0;display:flex;gap:6px;flex-wrap:wrap}
 .ficha span{font:800 12.5px/1.1 var(--f-txt);padding:6px 9px;border-radius:9px;background:rgba(255,243,227,.1);border:1px solid var(--borda)}
 
+/* sentado na máquina do fliperama: a tela é dela */
+.maquina #marcas,.maquina #baloes,.maquina #alvo,.maquina #mira,.maquina #mini,.maquina #b-mapa,.maquina .topo .esq,.maquina #missao,.maquina #lugar,.maquina #t-cipo,.maquina #t-cam,.maquina #t-olhar{display:none!important}
+.maquina .topo .dir{margin-left:auto}
+.maquina #stick em{display:none}
+.maquina #dica{left:auto;right:12px;top:auto;bottom:14px;transform:none}
+.maquina #t-acao{left:auto!important;right:calc(14px + var(--sr,0px))!important;top:150px!important;bottom:auto!important;transform:none!important}
+
 /* o mapa grande */
 .cartaz.mapa{width:min(100%,820px);padding:14px}
 .mapa-topo{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -217,12 +224,27 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
 #mapa-cv{width:100%;aspect-ratio:1;border-radius:14px;background:#2A1A2E;display:block}
 .lugares{margin:0;padding:0;list-style:none;display:grid;gap:6px;align-content:start;max-height:min(62cqh,520px);overflow:auto}
 /* celular deitado: o mapa cabe inteiro na altura da tela, sem rolar */
-@container jogo (max-height:520px){#mapa-cv{width:auto;height:calc(100cqh - 104px);max-width:100%;justify-self:center}.lugares{max-height:calc(100cqh - 104px)}}
+@container jogo (max-height:520px){#mapa-cv{width:auto;height:calc(100cqh - 104px);max-width:100%;justify-self:center}.lugares{max-height:calc(100cqh - 166px)}}
 .lugares li{border-radius:12px;background:rgba(255,243,227,.06);border:1px solid var(--borda);padding:8px 10px}
 .lugares li b{display:block;font:800 14px/1.2 var(--f-txt)}
 .lugares li small{display:block;font:600 12.5px/1.4 var(--f-txt);color:var(--creme2);margin-top:3px}
-.lugares li small i{font-style:normal;color:var(--amarelo)}
-.lugares li small i.ok{color:var(--apagado)}
+.lugares li div{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.lugares button{display:flex;align-items:center;gap:6px;min-height:40px;padding:6px 11px 6px 7px;border-radius:11px;border:2px solid var(--borda);background:rgba(255,243,227,.06);font:700 13px/1.2 var(--f-txt);color:var(--creme);text-align:left;cursor:pointer}
+.lugares button i{flex:none;width:20px;height:20px;border-radius:7px;display:grid;place-items:center;font:400 12px/1 var(--f-tit);background:var(--amarelo);color:var(--tinta)}
+.lugares button.ok{color:var(--creme2)}.lugares button.ok i{background:var(--creme2)}
+.lugares button:hover{border-color:var(--creme2)}
+.lugares button.flip i{background:#4A8BFF;color:#fff}
+.lugares button[aria-pressed="true"]{border-color:var(--rosa);background:rgba(255,79,154,.22)}
+.lugares button[aria-pressed="true"] i{background:var(--rosa);color:#fff}
+.mp-lado{min-width:0;display:grid;gap:8px;align-content:start}
+#mp-rota{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;min-height:54px;padding:5px 7px 5px 11px;border-radius:12px;border:2px dashed var(--borda);background:#2A1A2E}
+#mp-rota.on{border:2px solid var(--rosa)}
+#mp-rota-t{flex:1;min-width:0}
+#mp-rota b{display:block;font:800 14px/1.2 var(--f-txt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mp-rota small{display:block;font:600 12.5px/1.3 var(--f-txt);color:var(--creme2)}
+#mp-rota.on small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mp-rota .bs{flex:none;min-height:40px;padding:0 12px}
+#mp-rota #b-rota-vai{background:var(--rosa);border-color:var(--rosa);color:#1B1416}
 
 /* os ajustes */
 .aj{display:grid;gap:13px;margin-top:12px}
@@ -339,7 +361,7 @@ kbd{font:800 12px/1 var(--f-txt);padding:2px 5px;border-radius:5px;background:rg
   <section id="mapa-tela" class="tela escura" hidden>
     <div class="cartaz mapa">
       <div class="mapa-topo"><div><b>Londrina</b><small id="mp-conta"></small></div><button id="b-mapa-x" class="br" aria-label="Fechar o mapa"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-      <div class="mapa-corpo"><canvas id="mapa-cv"></canvas><ul class="lugares" id="mp-lista"></ul></div>
+      <div class="mapa-corpo"><canvas id="mapa-cv"></canvas><div class="mp-lado"><div id="mp-rota"><div id="mp-rota-t" aria-live="polite"></div><button id="b-rota-vai" class="bs" hidden>Bora</button><button id="b-rota-tira" class="bs" hidden>Tirar</button></div><ul class="lugares" id="mp-lista"></ul></div></div>
     </div>
   </section>
 

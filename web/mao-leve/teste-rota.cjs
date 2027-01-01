@@ -1,0 +1,40 @@
+// clicar na missão do mapa e seguir a rota até ela, no computador e no celular (deitado e com o jogo girado).   node teste-rota.cjs [pc|deitado|girado]
+const { abre } = require('./abre.cjs'); let ok = 0, mal = 0; const FOTOS = process.env.FOTOS;
+const CASOS = { pc: { vp: { width: 1100, height: 640 } }, deitado: { vp: { width: 740, height: 360 }, toque: true }, girado: { vp: { width: 375, height: 700 }, toque: true } };
+async function caso(n) {
+  const T = (v, t) => { v ? ok++ : mal++; console.log((v ? 'ok ' : 'FALHOU ') + n + ': ' + t); };
+  const { b, p, erros } = await abre(CASOS[n]), toca = l => (n === 'pc' ? l.click() : l.tap()), foto = async k => { if (FOTOS) await p.screenshot({ path: `${FOTOS}/rota-${n}-${k}.png`, timeout: 90000 }); };
+  await p.evaluate(() => { const m = __mao; m.aj('qual', 'leve'); m.fixa(1); document.getElementById('b-jogar').click(); }); await p.waitForFunction(() => !__mao.S.demo); await p.waitForTimeout(900);
+  if (n === 'girado') { for (let i = 0; i < 9; i++) { await p.evaluate(() => { const ev = new Event('devicemotion'); ev.accelerationIncludingGravity = { x: 8.5, y: 0.6, z: 4 }; dispatchEvent(ev); }); await p.waitForTimeout(110); } T(await p.evaluate(() => document.documentElement.classList.contains('girado')), 'o jogo girou'); }
+  if (n === 'pc') await p.keyboard.press('KeyM'); else await toca(p.locator('#mini')); await p.waitForSelector('#mapa-tela:not([hidden])'); await p.waitForTimeout(300);
+  T(await p.locator('#mp-lista button:not(.flip)').count() === 20, 'as 20 missões são botões'); T(!(await p.locator('#b-rota-vai').isVisible()), 'sem rota, sem o Bora');
+  const bt = p.locator('#mp-lista button[data-m="olimpica"]'); await bt.scrollIntoViewIfNeeded(); await toca(bt);
+  T(await bt.getAttribute('aria-pressed') === 'true' && /Volta olímpica/.test(await p.locator('#mp-rota-t').innerText()), 'clicou na Volta olímpica: ' + (await p.locator('#mp-rota-t').innerText()).replace(/\n/g, ' / '));
+  const rosa = () => p.evaluate(() => { const c = document.getElementById('mapa-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let k = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 245 && d[i + 1] < 95 && d[i + 2] > 140 && d[i + 2] < 170) k++; return k; });
+  const r1 = await rosa(); T(r1 > 600, `a linha rosa tá no mapa (${r1} pontos)`); await foto('mapa');
+  const alt = await p.evaluate(() => [...document.querySelectorAll('#mp-lista button, #mp-rota button')].filter(e => e.offsetHeight && e.offsetHeight < 40).length); T(!alt, 'botão bom de tocar');
+  const sobra = await p.evaluate(() => { const c = document.querySelector('.cartaz.mapa'); return Math.max(c.scrollWidth - c.clientWidth, c.scrollHeight - c.clientHeight); }); T(sobra <= 1, `o mapa cabe inteiro na tela (sobra ${sobra})`);
+  // o ! do mapa: o Tiquinho, no Zerão
+  await p.locator('#mapa-cv').scrollIntoViewIfNeeded();
+  const pos = await p.evaluate(() => { const c = document.getElementById('mapa-cv'), D = __mao.dentro(), W = c.clientWidth, M = D.MAPA, q = D.QUEM['Tiquinho'], s = W / (M * 2); return { x: (q.x + M) * s, y: (q.z + M) * s }; });
+  if (n === 'pc') await p.locator('#mapa-cv').click({ position: pos }); else if (n === 'deitado') await p.locator('#mapa-cv').tap({ position: pos });
+  else { const t = await p.evaluate(q => { const r = document.getElementById('mapa-cv').getBoundingClientRect(), b = new DOMMatrix(getComputedStyle(document.getElementById('app')).transform).b; return b > 0 ? [r.right - q.y, r.top + q.x] : [r.left + q.y, r.bottom - q.x]; }, pos); await p.touchscreen.tap(t[0], t[1]); }
+  T(await p.evaluate(() => __mao.S.rota && __mao.S.rota.d.quem) === 'Tiquinho', 'clicar no ! do mapa também traça');
+  await p.evaluate(() => __mao.rotas.marca('olimpica')); await toca(p.locator('#b-rota-vai')); await p.waitForFunction(() => document.getElementById('mapa-tela').hidden);
+  await p.evaluate(() => { __mao.passo(0.1); __mao.quadro(); __mao.quadro(); });
+  const h = await p.evaluate(() => ({ hud: !document.getElementById('missao').hidden && document.getElementById('missao').innerText.replace(/\n+/g, ' / '), setas: __mao.rotas.setas() && __mao.rotas.setas().visible && __mao.rotas.setas().count, mk: [...document.querySelectorAll('.mk.obj')].filter(e => +e.style.opacity).map(e => e.innerText.replace(/\n/g, ' ')).join() }));
+  T(/Tonico.*Volta olímpica.*\d+ m/.test(h.hud || ''), 'no jogo, o aviso diz ' + h.hud); T(h.setas >= 10, `setas no chão (${h.setas})`); T(/Tonico/.test(h.mk), 'a etiqueta do Tonico aparece de longe: ' + h.mk);
+  await p.evaluate(() => { const m = __mao; m.cam(3); m.poe(216, 0.2, 200, 0, -0.5); m.rotas.refaz(); m.passo(0.2); for (let i = 0; i < 12; i++) { m.camSo(0.05); } m.quadro(); m.quadro(); }); await foto('jogo');
+  // de qualquer canto, pra toda missão: começa em você, termina na pessoa, e no meio só anda por rua
+  const g = await p.evaluate(() => { const m = __mao, D = m.dentro(), ruins = []; let n = 0; for (const [x, z] of [[407, 378], [-60, -146], [216, 200], [-380, 300], [6, -315]]) { m.poe(x, 0.3, z, 0, 0); for (const d of D.MISSOES) { const q = D.QUEM[d.quem], c = m.rotas.caminhoAte(q), a = c[0], f = c[c.length - 1]; n++; let mau = Math.hypot(a[0] - m.S.p.p.x, a[1] - m.S.p.p.z) > 0.1 || Math.hypot(f[0] - q.x, f[1] - q.z) > 0.1; for (let i = 2; i < c.length - 1; i++) { const dx = Math.abs(c[i][0] - c[i - 1][0]), dz = Math.abs(c[i][1] - c[i - 1][1]); if (dx > 0.1 && dz > 0.1) mau = true; } if (mau) ruins.push(d.id + '@' + x); } } return { n, ruins }; });
+  T(!g.ruins.length, `${g.n} rotas certas ${g.ruins.slice(0, 4)}`);
+  // pipoca e bolinha são sorteadas pelo dia: em nenhum dia do ano uma cai onde o macaco não alcança
+  if (n === 'pc') { const d = await p.evaluate(() => { const m = __mao, S = m.S, dia = S.dia, ruins = []; let n = 0; for (let k = 0; k < 400; k++) { const q = new Date(Date.UTC(2027, 0, 1 + k)); S.dia = { ...dia, y: q.getUTCFullYear(), m: q.getUTCMonth() + 1, d: q.getUTCDate() }; for (const id of ['pipoca', 'bolinhas']) for (const c of m.dentro().MISSOES.find(z => z.id === id).itens()) { n++; if (!m.cabePegar(c.x, c.z)) { ruins.push(id + k); continue; } if (k % 20 === 0) { m.poe(c.x, c.y - 0.2, c.z, 0, 0); m.passo(0.05); if (Math.hypot(S.p.p.x - c.x, S.p.p.z - c.z) > 0.4) ruins.push(id + k + 'longe'); } } } S.dia = dia; return { n, ruins }; }); T(!d.ruins.length, `400 dias de pipoca e bolinha, ${d.n} no alcance ${d.ruins.slice(0, 4)}`); }
+  // seguir de verdade: o macaco anda pelo caminho e a distância cai até chegar
+  const s = await p.evaluate(() => { const m = __mao, S = m.S; m.poe(72, 0.3, -300, 0, 0); if (!S.rota) m.rotas.marca('olimpica'); m.rotas.refaz(); const m0 = S.rota.m, c = S.rota.pts.map(q => q.slice()); let sobe = 0, ult = m0; for (let i = 1; i < c.length && S.rota; i++) { const L = Math.hypot(c[i][0] - c[i - 1][0], c[i][1] - c[i - 1][1]), k = Math.max(1, Math.ceil(L / 4)); for (let j = 1; j <= k && S.rota; j++) { m.poe(c[i - 1][0] + (c[i][0] - c[i - 1][0]) * j / k, 0.3, c[i - 1][1] + (c[i][1] - c[i - 1][1]) * j / k, 0, 0); m.rotas.refaz(); if (S.rota.m > ult + 1) sobe++; ult = S.rota.m; } } m.passo(0.05); m.quadro(); return { m0, sobe, fim: !S.rota, aviso: document.getElementById('toast').innerText }; });
+  T(s.sobe === 0, `seguindo os ${Math.round(s.m0)} m a distância só cai`); T(s.fim && /Chegou.*Tonico/.test(s.aviso), 'chegou: "' + s.aviso + '"');
+  await p.evaluate(() => { const a = __mao.rua.acao(); a && a.fn(); }); T(/Volta olímpica/.test(await p.locator('#c-titulo').innerText()), 'a conversa abre na missão escolhida'); await p.locator('#b-aceita').click();
+  T(await p.evaluate(() => __mao.S.missao && __mao.S.missao.d.id === 'olimpica' && !__mao.S.rota), 'aceitou: a missão começa e a rota sai');
+  T(!erros.filter(e => !/ERR_FAILED/.test(e)).length, 'sem erro ' + erros.filter(e => !/ERR_FAILED/.test(e)).slice(0, 2)); await b.close();
+}
+(async () => { for (const n of process.argv[2] ? [process.argv[2]] : Object.keys(CASOS)) await caso(n).catch(e => { mal++; console.log('FALHOU ' + n + ' ' + e.message.slice(0, 300)); }); console.log(ok + ' ok, ' + mal + ' falharam'); process.exit(mal ? 1 : 0); })();

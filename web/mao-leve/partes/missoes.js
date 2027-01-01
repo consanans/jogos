@@ -23,6 +23,12 @@ const LUGAR_DE = { calcadao: 'calcadao', catedral: 'catedral', bosque: 'bosque',
 // ---------- as missões a pé: quinze, duas em quase todo lugar (as cinco de carro tão em missoes-carro.js) ----------
 // tipos: argolas (passar por dentro, na ordem), alto (chegar num ponto alto), coleta (juntar N coisas),
 // roubo1 (pegar a coisa de uma pessoa certa e levar), rush (N roubos num lugar), entrega (levar sem a guarda pegar), pedido (o do dia)
+// o que é sorteado pelo dia nunca cai dentro de parede, tronco ou água (em 1º de janeiro uma pipoca caía, e a missão não fechava)
+function cabePegar(x, z) {
+  let ok = !naAgua(x, z);
+  FIS.perto(x, z, 1.5, (o, t) => { if (t === 'c') { if (Math.hypot(x - o.x, z - o.z) < o.r + 0.5) ok = false; } else if (o.y1 > 0.35 && o.y0 < 2.2 && x > o.x0 - 0.5 && x < o.x1 + 0.5 && z > o.z0 - 0.5 && z < o.z1 + 0.5) ok = false; });
+  return ok;
+}
 const MISSOES = [
   { id: 'escola', quem: 'Dom Prego', titulo: 'Escola de cipó', tipo: 'argolas', limite: 90,
     fala: 'Macaco que não voa vira enfeite de praça. Passa pelas seis argolas aqui na mata, de cipó em cipó. Mira num galho e segura.',
@@ -39,7 +45,7 @@ const MISSOES = [
     argolas: () => { const o = LUGARES.zerao.oval, a = []; for (let i = 1; i <= 12; i++) { const t = Math.PI / 2 + i / 12 * TAU; a.push(V3(o.cx + Math.cos(t) * o.a, 1.1, o.cz + Math.sin(t) * o.b)); } return a; } },
   { id: 'bolinhas', quem: 'Tiquinho', titulo: 'Bolinha perdida', tipo: 'coleta', limite: 100, n: 8, forma: 'bolinha',
     fala: 'O pessoal da quadra perdeu oito bolinhas de tênis pelo Zerão. Junta todas antes que alguém chute pro lago.',
-    itens: () => { const o = LUGARES.zerao.oval, r = rng(hashS('bol' + chaveDia(S.dia))), a = []; while (a.length < 8) { const t = r() * TAU, k = Math.sqrt(r()) * 0.92; const x = o.cx + Math.cos(t) * o.a * k, z = o.cz + Math.sin(t) * o.b * k; a.push(V3(x, chaoEm(x, z, 3) + 0.25, z)); } return a; } },
+    itens: () => { const o = LUGARES.zerao.oval, r = rng(hashS('bol' + chaveDia(S.dia))), a = []; while (a.length < 8) { const t = r() * TAU, k = Math.sqrt(r()) * 0.92; const x = o.cx + Math.cos(t) * o.a * k, z = o.cz + Math.sin(t) * o.b * k; if (!cabePegar(x, z)) continue; a.push(V3(x, chaoEm(x, z, 3) + 0.25, z)); } return a; } },
   { id: 'refletor', quem: 'Tonico', titulo: 'Bandeira no refletor', tipo: 'alto', limite: 160, bandeira: true,
     fala: 'Sobe num refletor do Estádio do Café e finca a bandeira do bando lá em cima. Qualquer um dos quatro.',
     alvo: () => LUGARES.estadio.refletores.map(r => ({ p: V3(r.x, r.y - 2.5, r.z), r: 3.6 })) },
@@ -56,7 +62,7 @@ const MISSOES = [
     destino: () => ({ p: V3(150, 1.4, -192.5), r: 3.2 }) },
   { id: 'pipoca', quem: 'Zóio', titulo: 'Pipoca do show', tipo: 'coleta', limite: 80, n: 10, forma: 'pipoca',
     fala: 'Acabou o show e ficou pipoca espalhada pelo Bosque inteiro. Junta dez antes dos pombos.',
-    itens: () => { const r = rng(hashS('pip' + chaveDia(S.dia))), a = []; while (a.length < 10) { const x = 90 + r() * 110, z = -204 + r() * 48; if (Math.hypot(x - 150, z - 203) < 15) continue; a.push(V3(x, chaoEm(x, z, 2) + 0.22, z)); } return a; } },
+    itens: () => { const r = rng(hashS('pip' + chaveDia(S.dia))), a = []; while (a.length < 10) { const x = 90 + r() * 110, z = -204 + r() * 48; if (!cabePegar(x, z)) continue; a.push(V3(x, chaoEm(x, z, 2) + 0.22, z)); } return a; } },
   { id: 'concha', quem: 'Zóio', titulo: 'Em cima da Concha', tipo: 'alto', limite: 70, bandeira: true,
     fala: 'Sobe no telhado da Concha. É de lá que o bando assiste os shows de graça.',
     alvo: () => [{ p: V3(150, 12.6, -203), r: 4.5 }] },
@@ -165,6 +171,7 @@ function montaMundo() {
   matAnel = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.3, 0.35) });
   matAnel2 = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 0.5, 0.7), transparent: true, opacity: 0.55, ...MISTURA });
   for (let i = 0; i < 4; i++) { const a = new THREE.Mesh(geoAnel, i ? matAnel2 : matAnel); a.visible = false; a.renderOrder = 3; cena.add(a); aneis.push(a); }
+  montaFliperama();
   // os caminhos do povo: em volta de cada quadra (na calçada), no Calçadão, na pista do Zerão, na orla do lago, nas trilhas
   const cam = (pts, loop, peso, zona) => {
     const P2 = limpaCaminho(pts, loop); if (P2.length < 2) return;
@@ -221,6 +228,8 @@ function limpaCaminho(pts, loop) {
     const q = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 4)); for (let s = 0; s < q; s++) out.push([lerp(a[0], b[0], s / q), lerp(a[1], b[1], s / q)]);
   }
   return out.map(([x, z]) => {
+    // a loja do fliperama: quem passa por ali desvia pela frente (não atravessa a parede)
+    if (x > FLIPER.x0 - 12 && x < FLIPER.x1 + 4.6 && z > FLIPER.z0 - 0.5 && z < FLIPER.z1 + 0.8) z = FLIPER.z1 + 0.9;
     for (let v = 0; v < 5; v++) {
       let mexeu = false;
       FIS.perto(x, z, 1.5, (o, t) => {
@@ -691,6 +700,7 @@ function desenhaCarros() {
 // ---------- as missões em andamento ----------
 function comecaMissao(d) {
   if (S.missao) acabaMissao();
+  S.rota = null;
   const M2 = S.missao = { d, t: 0, i: 0, conta: 0, roubados: new Set(), fase: 0, rel: !d.cronoNoPrimeiro };
   if (d.tipo === 'argolas') { M2.pts = d.argolas(); if (M2.pts.length < 3) { S.missao = null; toast('Essa missão não montou direito aqui. Tenta outra.'); return; } }
   if (d.tipo === 'alto') M2.alvos = d.alvo();
@@ -870,6 +880,7 @@ function desenhaMundo(t, dt) {
     }
   }
   if (M2 && M2.d.carro) desenhaMissaoCarro(M2, t);
+  desenhaRota(t); desenhaFliperama(t, dt);
   if (M2 && M2.meshes) M2.meshes.forEach((m, i) => { m.position.y = M2.pts[i].y + Math.sin(t * 3 + i) * 0.07; m.rotation.y = t * 1.5 + i; });
   for (const id in bandeirasM) { const p = bandeirasM[id].userData.pano; const pa = p.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { const x = pa.getX(i); pa.setZ(i, Math.sin(t * 5 + x * 4) * 0.08 * (x + 0.6)); } pa.needsUpdate = true; }
   desenhaCarros();
@@ -881,7 +892,9 @@ function desenhaMundo(t, dt) {
 function acaoAgora() {
   const P = S.p;
   if (P.preso > 0 || S.demo) return null;
+  if (S.maq) return { txt: 'Sair da máquina', fn: () => saiMaquina() };
   if (S.carro) return { txt: 'Sair do carro', fn: () => saiDoCarro() };
+  const mq = maquinaPerto(); if (mq) return { txt: `Jogar ${mq.M.nome}`, fn: () => entraMaquina(mq) };
   for (const q of bandoM) {
     if (Math.hypot(P.p.x - q.x, P.p.z - q.z) < 3.4 && Math.abs(P.p.y - q.y) < 3) {
       if (S.missao && S.missao.d.quem === q.nome) return null;
@@ -966,12 +979,13 @@ function marcadores() {
     const P = S.p, M2 = S.missao, G2 = guardadoCache();
     const dist = p => Math.round(Math.hypot(p.x - P.p.x, p.z - P.p.z));
     if (!M2 || M2.d.tipo === 'roubo1') for (const q of bandoM) {
-      const d = dist(q); if (d > 260 && !(M2 && M2.d.quem === q.nome)) continue;
+      const rt = !M2 && S.rota && S.rota.q === q, d = dist(q); if (d > 260 && !rt && !(M2 && M2.d.quem === q.nome)) continue;
       const suas = MISSOES.filter(m => m.quem === q.nome), falta = suas.some(m => !(G2.feitas && G2.feitas[m.id]));
       if (M2 && !(M2.d.tipo === 'roubo1' && M2.fase === 1 && M2.d.quem === q.nome)) continue;
       mkP.set(q.x, q.y + 1.5, q.z);
-      mk('q' + q.nome, mkP, falta ? '' : 'feito', M2 ? '!' : falta ? '!' : '✓', d > 18 ? `${q.nome} · ${d} m` : q.nome, M2 && M2.fase === 1);
+      mk('q' + q.nome, mkP, rt ? 'obj' : falta ? '' : 'feito', M2 || rt || falta ? '!' : '✓', d > 18 ? `${q.nome} · ${d} m` : q.nome, rt || (M2 && M2.fase === 1));
     }
+    if (!M2 && S.rota && S.rota.q === FLIP_R.q) { mkP.copy(FLIP_R.q); mkP.y += 3; mk('flip', mkP, 'obj', '▶', `Fliperama · ${dist(FLIP_R.q)} m`, true); }
     if (P.carga.length) {
       let h = ESCONDE[0], bd = 1e9; for (const e of ESCONDE) { const d = dist(e.p); if (d < bd) { bd = d; h = e; } }
       mkP.copy(h.p); mkP.y += 1; mk('h', mkP, 'oco', '$', `${h.nome} · ${bd} m`, true);
@@ -1005,7 +1019,14 @@ function hud(dt) {
   });
   set('alerta', Math.ceil(S.alerta - 0.15), v => { [...$('#h-guarda').children].forEach((e, i) => e.classList.toggle('on', i < v)); });
   Som.alerta = S.alerta;
+  passoRota();
   const M2 = S.missao;
+  if (!M2 && S.rota) {
+    const r = S.rota;
+    set('mq', 'rota' + r.d.id, () => { $('#m-quem').textContent = `Rota · ${r.d.quem}`; });
+    set('mo', r.d.titulo, v => { $('#m-obj').textContent = v; });
+    set('mt', Math.round(r.m / 5) * 5 + ' m', v => { const e = $('#m-tempo'); e.textContent = v; e.classList.remove('pouco'); });
+  }
   if (M2) {
     const d = M2.d;
     set('mq', d.quem + d.titulo, () => { $('#m-quem').textContent = `${d.quem} · ${d.titulo}`; });
@@ -1053,6 +1074,8 @@ function mini() {
   x.drawImage(cid.mapaCv, -(P.p.x + MAPA), -(P.p.z + MAPA), MAPA * 2, MAPA * 2);
   const ponto = (px, pz, cor, r) => { x.fillStyle = cor; x.beginPath(); x.arc(px - P.p.x, pz - P.p.z, r / esc, 0, TAU); x.fill(); x.lineWidth = 1.5 / esc; x.strokeStyle = '#1B1416'; x.stroke(); };
   if (S.missao && S.missao.d.carro) gpsNoMapa(x, esc, k, S.missao);
+  else if (S.rota && !S.missao) riscaRota(x, S.rota.pts, a => a - P.p.x, b => b - P.p.z, k / esc);
+  ponto(FLIP_R.q.x, FLIP_R.q.z, '#4A8BFF', 4.5 * k);
   for (const q of bandoM) ponto(q.x, q.z, '#F5C02E', 4.5 * k);
   for (const h of ESCONDE) ponto(h.p.x, h.p.z, '#C98A52', 4 * k);
   for (const g of guardas) ponto(g.p.x, g.p.z, '#FFF3E3', 3.5 * k);
@@ -1071,6 +1094,7 @@ function desenhaMapaGrande() {
   c.width = W; c.height = W;
   const x = c.getContext('2d'), s = W / (MAPA * 2), P = (v) => (v + MAPA) * s;
   x.drawImage(cid.mapaCv, 0, 0, W, W);
+  if (S.rota) riscaRota(x, S.rota.pts, P, P, 1.15 * k);
   x.textAlign = 'center';
   for (const kk in LUGARES) {
     const L = LUGARES[kk]; x.font = `400 ${Math.round(11 * k)}px Bungee, Impact, sans-serif`;
@@ -1085,6 +1109,8 @@ function desenhaMapaGrande() {
   }
   const G2 = guardadoCache();
   for (const q of bandoM) { const falta = MISSOES.some(m => m.quem === q.nome && !(G2.feitas && G2.feitas[m.id])); x.fillStyle = falta ? '#F5C02E' : '#E6CFC0'; x.strokeStyle = '#1B1416'; x.lineWidth = 2 * k; x.beginPath(); x.arc(P(q.x), P(q.z), 7 * k, 0, TAU); x.fill(); x.stroke(); x.fillStyle = '#1B1416'; x.font = `400 ${Math.round(9 * k)}px Bungee, Impact, sans-serif`; x.fillText(falta ? '!' : '✓', P(q.x), P(q.z) + 3.5 * k); }
+  { const a = P(FLIP_R.q.x) + 5 * k, b = P(FLIP_R.q.z) - 7 * k; x.fillStyle = '#4A8BFF'; x.strokeStyle = '#1B1416'; x.lineWidth = 2 * k; x.beginPath(); x.arc(a, b, 7 * k, 0, TAU); x.fill(); x.stroke(); x.fillStyle = '#FFF3E3'; x.beginPath(); x.moveTo(a - 2 * k, b - 3.4 * k); x.lineTo(a + 3.6 * k, b); x.lineTo(a - 2 * k, b + 3.4 * k); x.fill(); }
+  if (S.rota) { const q = S.rota.q; x.strokeStyle = '#FF4F9A'; x.lineWidth = 3 * k; x.beginPath(); x.arc(P(q.x), P(q.z), 11 * k, 0, TAU); x.stroke(); x.strokeStyle = '#1B1416'; x.lineWidth = 2 * k; }
   for (const h of ESCONDE) { x.fillStyle = '#C98A52'; x.beginPath(); x.arc(P(h.p.x), P(h.p.z), 6 * k, 0, TAU); x.fill(); x.stroke(); }
   // o macaco: a setinha rosa
   const pl = S.p, yaw = pl.yaw;
@@ -1095,15 +1121,16 @@ function listaMapa() {
   const G2 = guardadoCache(), f = G2.feitas || {};
   const feitas = MISSOES.filter(m => f[m.id]).length;
   $('#mp-conta').textContent = `${feitas} de ${MISSOES.length} missões feitas com o bando · ${reais(S.total)} guardado hoje`;
+  const bt = (m, ok, x) => `<button type="button" data-m="${m.id}" aria-pressed="false" class="${ok ? 'ok' : ''}"><i aria-hidden="true">${ok ? '✓' : '!'}</i>${m.titulo}${x}</button>`;
   const ord = ['arthur', 'calcadao', 'catedral', 'bosque', 'zerao', 'igapo', 'gleba', 'estadio'];
   $('#mp-lista').innerHTML = ord.map(k => {
     const L = LUGARES[k], ms = MISSOES.filter(m => QUEM[m.quem].lugar === k), quem = [...new Set(ms.map(m => m.quem))].join(', ');
     const d = Math.round(Math.hypot(L.cx - S.p.p.x, L.cz - S.p.p.z));
-    return `<li><b>${L.nome} <span style="color:var(--apagado);font-weight:700">· ${d} m</span></b><small>${quem}: ${ms.map(m => {
+    return `<li><b>${L.nome} <span style="color:var(--apagado);font-weight:700">· ${d} m</span></b><small>${quem}</small><div>${ms.map(m => {
       const r = f[m.id];
-      if (m.id === 'pedido') return `<i class="${S.pedidoFeito ? 'ok' : ''}">${S.pedidoFeito ? '✓' : '!'} ${m.titulo} (${ITENS[S.pedido].nome})</i>`;
-      return `<i class="${r ? 'ok' : ''}">${r ? '✓' : '!'} ${m.titulo}${r && r.melhor ? ` ${tempoTxt(r.melhor)}` : ''}</i>`;
-    }).join(' · ')}</small></li>`;
+      if (m.id === 'pedido') return bt(m, S.pedidoFeito, ` (${ITENS[S.pedido].nome})`);
+      return bt(m, !!r, r && r.melhor ? ` ${tempoTxt(r.melhor)}` : m.carro ? ' · de carro' : '');
+    }).join('')}${k === 'calcadao' ? '<button type="button" data-m="fliperama" aria-pressed="false" class="flip"><i aria-hidden="true">▶</i>Fliperama</button>' : ''}</div></li>`;
   }).join('');
 }
 
@@ -1124,6 +1151,7 @@ function mostra(id) {
 }
 function novoDia(eDemo) {
   // limpa o que ficou do dia anterior
+  saiMaquina();
   if (S && S.missao) acabaMissao();
   guardas.forEach(g => POOLS.guarda.solta(g.g)); guardas = []; redes.forEach(n => POOLS.rede.solta(n.g)); redes = [];
   voando.forEach(f => cena.remove(f.mesh)); voando = [];
@@ -1197,7 +1225,7 @@ function pausa(p) {
 function abreMapa() {
   telaDeVolta = modo === 'pausa' ? 'pausa' : 'jogo';
   modo = 'mapa'; IN.cipo = false;
-  mostra('mapa-tela'); listaMapa(); requestAnimationFrame(desenhaMapaGrande);
+  mostra('mapa-tela'); listaMapa(); if (S.rota) refazRota(); requestAnimationFrame(pintaRota);
 }
 function fechaMapa() { if (telaDeVolta === 'pausa') { modo = 'pausa'; mostra('pausa'); } else volta(); }
 function abreAjustes(de) {
@@ -1217,6 +1245,8 @@ function abreConversa(nome) {
   const ms = MISSOES.filter(m => m.quem === nome), G2 = guardadoCache(), f = G2.feitas || {};
   const i0 = ms.findIndex(m => (m.id === 'pedido' ? !S.pedidoFeito : !f[m.id]));
   conversaI = i0 >= 0 ? i0 : 0;
+  // veio pela rota do mapa: abre na missão que a pessoa escolheu
+  const quis = S.rota && S.rota.d.quem === nome ? S.rota.d.id : S.chegou, iq = ms.findIndex(m => m.id === quis); if (iq >= 0) { conversaI = iq; S.chegou = null; if (S.rota && S.rota.d.id === quis) S.rota = null; }
   pintaConversa();
   mostra('conversa'); Som.tagarela(5);
 }
@@ -1286,7 +1316,15 @@ function telas() {
   $('#b-jogar').onclick = comeca;
   $('#b-pausa').onclick = () => pausa(true);
   $('#b-volta').onclick = () => pausa(false);
-  $('#b-mapa').onclick = abreMapa; $('#mini').onclick = abreMapa; $('#b-mapa2').onclick = abreMapa; $('#b-mapa-x').onclick = fechaMapa;
+  // (no mapinha, o dedo que levantou da máquina do fliperama não conta)
+  $('#b-mapa').onclick = abreMapa; $('#mini').onclick = () => { if (performance.now() - (FLIPER.saiu || -1e4) > 600) abreMapa(); }; $('#b-mapa2').onclick = abreMapa; $('#b-mapa-x').onclick = fechaMapa;
+  $('#mp-lista').onclick = e => { const b = e.target.closest('button'); if (b) marcaRota(b.dataset.m); };
+  // o ! do mapa também clica (offsetX já vem na conta certa com o jogo girado)
+  const noPino = e => { const c = $('#mapa-cv'), s = c.clientWidth / (MAPA * 2); let m = null, bd = 24; for (const q of [...bandoM, FLIP_R.q]) { const d = Math.hypot((q.x + MAPA) * s - e.offsetX, (q.z + MAPA) * s - e.offsetY); if (d < bd) { bd = d; m = q; } } return m; };
+  $('#mapa-cv').onclick = e => { const q = noPino(e); if (!q) return; if (S.rota && S.rota.q === q) return; marcaRota(q === FLIP_R.q ? 'fliperama' : missaoDe(q.nome).id); const b = document.querySelector('#mp-lista [aria-pressed="true"]'); if (b) b.scrollIntoView({ block: 'nearest' }); };
+  $('#mapa-cv').onpointermove = e => { $('#mapa-cv').style.cursor = noPino(e) ? 'pointer' : ''; };
+  $('#b-rota-vai').onclick = () => { telaDeVolta = 'jogo'; fechaMapa(); };
+  $('#b-rota-tira').onclick = () => { if (S.rota) marcaRota(S.rota.d.id); };
   $('#b-aj1').onclick = () => abreAjustes('inicio'); $('#b-aj2').onclick = () => abreAjustes('pausa'); $('#b-aj-ok').onclick = fechaAjustes;
   $('#b-som').onclick = () => { Som.liga_desliga(!Som.ligado); $('#b-som').textContent = 'Som: ' + (Som.ligado ? 'ligado' : 'desligado'); };
   $('#b-fecha').onclick = () => { volta(); acaba(); };
@@ -1396,6 +1434,8 @@ async function copiaPlacar() { try { await navigator.clipboard.writeText(placarT
 
 // ---------- pros testes: mexer no tempo e no polegar sem depender da tela ----------
 window.__mao = {
+  cabePegar, chaveDia, get fliper() { return { F: FLIPER, MAQUINAS, entra: i => entraMaquina(FLIPER.maq[i]), sai: saiMaquina, perto: maquinaPerto }; },
+  rotas: { marca: marcaRota, caminhoAte, refaz: refazRota, setas: () => SETAS, missaoDe },
   pbrFotos: () => FOTOS_PBR, detalhe: () => DETALHE.value, get cena() { return cena; },
   pronto: false,
   get S() { return S; }, get modo() { return modo; }, get alvo() { return alvoAnc; },
@@ -1422,7 +1462,7 @@ window.__mao = {
   // tudo que pode atravessar alguma coisa (pro teste-dentro.cjs)
   bateMissao: (c, f) => bateuMissao(c, f),
   rua: { alvoCarro, objetivoCarro, rota, pontoRua, empurra, quemEmpurro, carroPerto, entra: entraNoCarro, sai: saiDoCarro, devolve, get SOLTOS() { return SOLTOS; }, carroNoCarro, faz, acao: acaoAgora, poePessoa },
-  dentro: () => ({ mac3, CARRO, FIS, povo, carros, guardas, bandoM, CAMINHOS, camera, cena, cid, naAgua, baseChao, chaoEm, GR, MISSOES, QUEM, ARVORE_DADOS }),
+  dentro: () => ({ mac3, CARRO, FIS, povo, carros, guardas, bandoM, CAMINHOS, camera, cena, cid, naAgua, baseChao, chaoEm, GR, MAPA, MISSOES, QUEM, ARVORE_DADOS }),
   // quanto do céu na tela é nuvem fechada e quanto é aberto, a sombra de longe e a das nuvens (pros testes)
   ceu: () => { const w = ceu.rt.width, h = ceu.rt.height, a = new Uint16Array(w * h * 4); renderer.readRenderTargetPixels(ceu.rt, 0, 0, w, h, a); let f = 0, l = 0; for (let i = 3; i < a.length; i += 4) { if (a[i] < 0x34CD) f++; else if (a[i] > 0x3B33) l++; } const n = w * h; return { nuvem: f / n, aberto: l / n, sol: ceu.sol.toArray(), longe: NUVS.uni.uLongeT.value, manchas: NUVS.uni.uNuvS.value.w, solNaTela: pos.uni.uSolUv.value.toArray() }; },
   qualidade: () => ({ pr, prI, mediaDt, rt: pos.rt && [pos.rt.width, pos.rt.height, pos.rt.samples], ceu: [ceu.rt.width, ceu.rt.height] }),

@@ -1,7 +1,7 @@
 // abre o jogo no Chrome daqui (WebGL por software), com o three.js servido do disco
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
-const HTML = path.join(__dirname, 'mao-leve.html');
+const HTML = process.env.ARQ || path.join(__dirname, 'mao-leve.html');   // ARQ testa outro arquivo
 const THREE = path.join(path.dirname(require.resolve('three')), 'three.module.min.js');
 async function abre(o = {}) {
   const b = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });

@@ -8,7 +8,7 @@ Os jogos independentes do Thales (@consanans), fora do Corre. Os da web estão n
 | **Duvido**: desenha uma ladeira com o dedo, desce de carrinho de rolimã e manda o link. | `web/duvido` | `godot/duvido` | mougus.com.br/jogos/duvido |
 | **Gambiarra**: monta a tralha da casa pra laranja cair no rádio, e cada batida vira beat. | `web/gambiarra` | `godot/gambiarra` | (ainda não) |
 | **Nó**: twister de dedo pra 2 a 4 pessoas no mesmo celular. | `web/no` | (fica na web) | mougus.com.br/jogos/no |
-| **Mão Leve**: macaco-prego solto em Londrina, em 3D visto de cima: escala prédio, voa de cipó, rouba do povo e guarda no oco do Arthur Thomas; 8 lugares e 15 missões do bando, das 16h às 19h. | `web/mao-leve` | (ainda não) | (ainda não) |
+| **Mão Leve**: macaco-prego solto em Londrina, em 3D visto de cima: escala prédio, voa de cipó, rouba do povo e guarda no oco do Arthur Thomas; 8 lugares e 15 missões do bando, das 16h às 19h, e um fliperama no Calçadão. | `web/mao-leve` | (ainda não) | (ainda não) |
 
 ## Godot
 
@@ -63,6 +63,11 @@ Cada jogo web é uma página só, sem nada pra instalar.
   As missões de carro (`partes/missoes-carro.js`) são cinco: racha com arcos na rua, pastéis que quebram na batida, a noiva
   atrasada, a picape amarela (vai inteira pro desmanche) e o boliche de cone. O GPS (`rota`) risca o caminho no mapinha.
   `teste-volante.cjs` tem um piloto automático que dirige as cinco até o fim, no meio do trânsito, e confere o tempo.
+  No mapa grande, cada missão é um botão (e o ! do bando também clica): `partes/rota.js` traça o caminho pelas ruas, no mapa,
+  no mapinha e em setas no chão, até quem dá a missão. `teste-rota.cjs` clica, segue a rota e confere a chegada.
+  O **Fliperama do Calçadão** (`partes/fliperama.js` a loja e as máquinas, `partes/fliper-jogos.js` os jogos): quatro máquinas
+  jogáveis na própria tela 3D (Simulador de Humano, Pombo Invasor, Jiboia no Cafezal e Quebra-Telha), com recorde e meta do
+  dia (R$ 40 no esconderijo). Lá dentro o relógio do dia para. `teste-fliper.cjs`: um robô joga todas até bater a meta.
   Os materiais são PBR em todo o mapa: nove escaneados do Poly Haven (domínio público, CC0; `pbr/empacota.py` empacota os
   JPG em `partes/pbr-dados.js`) e `partes/materiais.js` cuida do resto (chão sem repetição, reboco por cima das paredes,
   vidro que espelha, tinta gasta, lataria com verniz e poeira). O `teste-pbr.cjs` passa por todo material da cena.

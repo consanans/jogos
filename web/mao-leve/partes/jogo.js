@@ -336,6 +336,7 @@ function camera3(dt) {
     if (Math.abs(camera.aspect - asp) > 1e-4 || camera.fov !== 55) { camera.fov = 55; camera.aspect = asp; camera.updateProjectionMatrix(); }
     camera.updateMatrixWorld(); return;
   }
+  if (S.maq) return cameraMaquina(dt);
   const sp = P.v.length();
   // o campo de visão abre um pouco com a velocidade (sensação de voo), sem passar de 16 graus a mais
   const alvoFov = AJ.fov + clamp((sp - 9) * 0.7, 0, 16) * (reduz ? 0.3 : 1);
@@ -431,7 +432,7 @@ function fazBracos() {
 const qBraco = new THREE.Quaternion(), mBraco = new THREE.Matrix4(), vB = V0(), vB2 = V0(), eixoZneg = new THREE.Vector3(0, 0, -1);
 function poseBracos(dt, t) {
   const P = S.p, U = bracos.userData, e = U.e, d = U.d;
-  bracos.visible = AJ.cam === 1 && !S.demo && modo !== 'carrega';
+  bracos.visible = AJ.cam === 1 && !S.maq && !S.demo && modo !== 'carrega';
   if (!bracos.visible) return;
   const hs = Math.hypot(P.v.x, P.v.z);
   const k = 1 - Math.exp(-dt * 14);
@@ -481,7 +482,7 @@ function raboNoChao(U, y) {
 }
 function poseMacaco3(dt, t) {
   const P = S.p, U = mac3.userData;
-  mac3.visible = AJ.cam !== 1 && !S.demo && camera.position.distanceTo(tmp3.set(P.p.x, P.p.y + 0.5, P.p.z)) > 0.75 && !(P.inv > 0 && Math.floor(P.inv * 10) % 2 === 0);
+  mac3.visible = AJ.cam !== 1 && !S.demo && !(S.maq && FLIPER.k > 0.3) && camera.position.distanceTo(tmp3.set(P.p.x, P.p.y + 0.5, P.p.z)) > 0.75 && !(P.inv > 0 && Math.floor(P.inv * 10) % 2 === 0);
   if (!mac3.visible) return;
   const lerpR = (o, x, y, z, k = 0.35) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.y += (y - o.rotation.y) * k; o.rotation.z += (z - o.rotation.z) * k; };
   const hs = S.carro ? 0 : Math.hypot(P.v.x, P.v.z), emp = P.empurra > 0;
@@ -788,6 +789,7 @@ function quadro(agora) {
 function passo(dt) {
   S.tempoReal += dt;
   if (S.demo) { passoPovo(dt); passoCarros(dt); return; }
+  if (S.maq) { passoMaquina(dt); passoPovo(dt); passoCarros(dt); return; }   // no fliperama o dia não passa
   if (!S.fim) S.t += dt;
   // o cipó: segurou com mira, agarra
   if (IN.cipo && S.p.estado !== 'cipo' && S.p.preso <= 0 && alvoAnc && !S.cipoUsado) { agarra(alvoAnc); S.cipoUsado = true; }
@@ -819,8 +821,8 @@ function render(dt) {
   SSS.uni.uSssDir.value.copy(ceu.sol).transformDirection(camera.matrixWorldInverse);
   SSS.uni.uSssLuz.value.copy(ceu.corSol).multiplyScalar(sol.intensity * 0.5);
   refl.desenha(cena, camera, nivelFx(), ceu.env && ceu.env.texture, [petal, poei, vaga]);
-  pos.blurLiga = AJ.blur > 0 && !reduz;
-  pos.nivel = nivelFx(); pos.sombra = sol.shadow; pos.dofLiga = AJ.cam !== 1 && !S.demo;
+  pos.blurLiga = AJ.blur > 0 && !reduz && !S.maq;
+  pos.nivel = nivelFx(); pos.sombra = sol.shadow; pos.dofLiga = AJ.cam !== 1 && !S.demo && !S.maq;
   pos.foco = S.demo ? 60 : camera.position.distanceTo(S.p.p);
   pos.blurForca = AJ.blur === 2 ? 1 : 0.5;
   pos.desenha(cena, camera, dt || 1 / 60, t);
@@ -875,10 +877,12 @@ function controles() {
     if (!e.metaKey) TECLAS.add(code);   // no Mac, tecla solta com o Cmd apertado não avisa que soltou
     if (modo === 'jogo') {
       if (code === 'Space') { IN.pula = true; e.preventDefault(); }
+      if (code === 'Enter' && S.maq) { IN.pula = true; e.preventDefault(); return; }
       if (code === 'KeyE' || code === 'Enter') { faz(); e.preventDefault(); }
       if (code === 'KeyF' || code === 'KeyQ') IN.cipo = true;
       if (code === 'KeyV') { trocaCamera(AJ.cam === 3 ? 2 : AJ.cam === 2 ? 1 : 3); toast(NOME_CAM[AJ.cam], 1.2); }
       if (code === 'KeyM') abreMapa();
+      if (code === 'Escape' && S.maq) { saiMaquina(); return; }
       if (code === 'Escape' || code === 'KeyP') pausa(true);
       if (code.startsWith('Arrow')) e.preventDefault();
     } else if (code === 'Escape') voltaDaTela();
@@ -887,6 +891,8 @@ function controles() {
   addEventListener('blur', () => { TECLAS.clear(); IN.cipo = false; IN.fx = IN.fz = 0; });
   document.addEventListener('pointerlockchange', () => {
     travado = document.pointerLockElement === cv; if (travado) jaTravou = true;
+    // o Esc solta o mouse: na máquina ele só levanta do banquinho (trocar de aba pausa de verdade)
+    if (!travado && modo === 'jogo' && S.maq && !semTrava && document.hasFocus()) { saiMaquina(); return; }
     if (!travado && modo === 'jogo' && !toqueOn && !semTrava) pausa(true);
   });
   // o navegador recusou travar o mouse: se nunca travou, é porque não deixa (aí olha arrastando); se já travou, é a espera de 1 s depois do Esc
